@@ -4,12 +4,12 @@ The public C++ API is shared across platforms, but device availability and
 feedback depend on the installed backend and selected profile. Query runtime
 and effective profile capabilities before enabling optional features.
 
-| Platform | Gamepads                                                                                           | Other devices                                                                                          | Requirements                                                             |
-|----------|----------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
-| Windows  | Generic, Xbox, PlayStation, Switch Pro                                                             | Driver-backed keyboard and relative mouse; Win32 keyboard, text, and mouse fallback                    | AMD64 UMDF package and machine license for driver-backed devices         |
-| Linux    | Generic and Xbox 360 through `uinput`; PlayStation, Switch Pro, Xbox One and Series through `uhid` | Keyboard, mouse, touchscreen, trackpad, pen tablet through `uinput`; XTest keyboard and mouse fallback | Writable device nodes and required kernel modules                        |
-| FreeBSD  | Built-in profiles through `uinput`                                                                 | Keyboard, mouse, touchscreen, trackpad, pen tablet through `uinput`; XTest fallback                    | Writable `uinput` device node                                            |
-| macOS    | Built-in profiles through the virtual HID broker                                                   | CoreGraphics keyboard and mouse                                                                        | Signed broker, Apple entitlement, system permission, and machine license |
+| Platform | Gamepads                                                                                                                              | Other devices                                                                                          | Requirements                                                             |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| Windows  | Generic, Xbox, PlayStation, Switch Pro, Steam Controller (2nd generation)                                                             | Driver-backed keyboard and relative mouse; Win32 keyboard, text, and mouse fallback                    | AMD64 UMDF package and machine license for driver-backed devices         |
+| Linux    | Generic and Xbox 360 through `uinput`; PlayStation, Switch Pro, Steam Controller (2nd generation), Xbox One and Series through `uhid` | Keyboard, mouse, touchscreen, trackpad, pen tablet through `uinput`; XTest keyboard and mouse fallback | Writable device nodes and required kernel modules                        |
+| FreeBSD  | Built-in profiles through `uinput`                                                                                                    | Keyboard, mouse, touchscreen, trackpad, pen tablet through `uinput`; XTest fallback                    | Writable `uinput` device node                                            |
+| macOS    | Built-in profiles through the virtual HID broker                                                                                      | CoreGraphics keyboard and mouse                                                                        | Signed broker, Apple entitlement, system permission, and machine license |
 
 ## Windows
 
@@ -25,6 +25,10 @@ can be read through HID, but XInput and applications relying on its battery
 API do not receive the remote value. Steam may hide battery indicators for
 wired virtual devices. Windows PlayStation devices use USB report framing,
 even when the public profile requested Bluetooth.
+
+Steam Controller (2nd generation) uses its native HID identity and supports
+two touchpads, motion, battery, rumble, and addressable haptics. Windows and
+macOS installations need a broker/driver build that includes this profile.
 
 The published installer targets Windows 11 version 21H2 or later on AMD64.
 Windows 10 version 2004 or later has a best-effort path. Windows ARM64 release
@@ -46,6 +50,9 @@ unavailable; that fallback retains ordinary input and rumble but loses native
 trigger rumble and battery notifications. FreeBSD uses `uinput` for all
 profiles and does not expose descriptor-driven PlayStation, Switch Pro, or
 Xbox features.
+
+Steam Controller (2nd generation) requires `uhid` on Linux; it has no `uinput`
+fallback. FreeBSD does not support this profile.
 
 Install persistent rules such as `/etc/udev/rules.d/60-libvirtualhid.rules`
 for the account running the host application:

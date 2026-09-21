@@ -17,6 +17,12 @@ as the integration pattern:
 5. Destroy the gamepad on disconnect; recreate it after a broker restart or
    other loss of the local device.
 
+For Steam Controller (2nd generation), select `profiles::steam_triton()`, keep
+the left and right touchpad indices distinct, and forward
+`GamepadOutputKind::haptics` with its target and effect parameters intact.
+Release contacts through `clear_touchpad_contact()` so the final position is
+preserved. The backend sends controller state at the native report cadence.
+
 Check runtime and effective profile capabilities before advertising optional
 features. `DeviceNode` paths can help diagnose host-side enumeration; client
 feature support still depends on the physical controller, connection, client,

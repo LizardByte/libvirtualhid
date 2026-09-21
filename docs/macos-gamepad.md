@@ -6,6 +6,11 @@ keyboard and mouse input. Creating a gamepad requires a machine license.
 All built-in gamepad profiles are accepted, though individual games may map
 them differently.
 
+The Steam Controller (2nd generation) profile uses its native HID descriptor,
+two touchpads, motion sensors, battery reports, and addressable haptic output.
+Select `steam_triton` in the gamepad adapter example. This profile still needs
+validation with a signed macOS broker and a physical controller.
+
 ## Install and activate
 
 Install the signed, notarized DMG from the
