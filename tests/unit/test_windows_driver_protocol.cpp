@@ -163,10 +163,12 @@ TEST_F(WindowsDriverProtocolTest, VhfResponseAcceptsExactlySizedRequests) {
  * @brief Verify that separate VHF mouse instances receive distinct container GUIDs.
  */
 TEST_F(WindowsDriverProtocolTest, VhfMiceUseSeparateDeviceContainers) {
+  LvhWindowsCreateDeviceRequest request {};
+  request.device_type = LVH_WINDOWS_DEVICE_MOUSE;
   GUID first_container {};
   GUID second_container {};
-  ASSERT_EQ(lvh::detail::windows::assign_vhf_container_id(LVH_WINDOWS_DEVICE_MOUSE, first_container), 0);
-  ASSERT_EQ(lvh::detail::windows::assign_vhf_container_id(LVH_WINDOWS_DEVICE_MOUSE, second_container), 0);
+  ASSERT_EQ(lvh::detail::windows::assign_vhf_container_id(request, first_container), 0);
+  ASSERT_EQ(lvh::detail::windows::assign_vhf_container_id(request, second_container), 0);
   EXPECT_NE(first_container, second_container);
   for (const auto &container : {first_container, second_container}) {
     EXPECT_EQ(container.Data3 & 0xF000U, 0x4000U);
@@ -175,13 +177,34 @@ TEST_F(WindowsDriverProtocolTest, VhfMiceUseSeparateDeviceContainers) {
 }
 
 /**
- * @brief Verify that VHF keyboards and gamepads keep using the default container.
+ * @brief Verify that VHF Xbox One and Xbox Series instances get unique containers.
  */
-TEST_F(WindowsDriverProtocolTest, VhfKeyboardsAndGamepadsUseDefaultDeviceContainer) {
+TEST_F(WindowsDriverProtocolTest, VhfXboxGamepadsUseSeparateDeviceContainers) {
+  auto request = series_request();
+  for (const auto gamepad_kind : {LVH_WINDOWS_GAMEPAD_XBOX_ONE, LVH_WINDOWS_GAMEPAD_XBOX_SERIES}) {
+    SCOPED_TRACE(gamepad_kind);
+    request.gamepad_kind = gamepad_kind;
+    std::array<GUID, 4> containers {};
+    for (auto &container : containers) {
+      ASSERT_EQ(lvh::detail::windows::assign_vhf_container_id(request, container), 0);
+      EXPECT_EQ(container.Data3 & 0xF000U, 0x4000U);
+      EXPECT_EQ(container.Data4[0] & 0xC0U, 0x80U);
+      EXPECT_EQ(std::ranges::count(containers, container), 1);
+    }
+  }
+}
+
+/**
+ * @brief Verify that VHF keyboards and non-Xbox gamepads use the default container.
+ */
+TEST_F(WindowsDriverProtocolTest, VhfKeyboardAndNonXboxGamepadUseDefaultDeviceContainer) {
   for (const auto device_type : {LVH_WINDOWS_DEVICE_KEYBOARD, LVH_WINDOWS_DEVICE_GAMEPAD}) {
     SCOPED_TRACE(device_type);
+    LvhWindowsCreateDeviceRequest request {};
+    request.device_type = device_type;
+    request.gamepad_kind = LVH_WINDOWS_GAMEPAD_GENERIC;
     GUID container {.Data1 = 1};
-    ASSERT_EQ(lvh::detail::windows::assign_vhf_container_id(device_type, container), 0);
+    ASSERT_EQ(lvh::detail::windows::assign_vhf_container_id(request, container), 0);
     EXPECT_EQ(container, GUID {});
   }
 }
