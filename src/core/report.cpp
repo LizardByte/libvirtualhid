@@ -1222,14 +1222,14 @@ namespace lvh::reports {
     // Rear paddles 1-4 as bits 0-3 (HID buttons 17-20).
     {
       using enum GamepadButton;
-      auto paddle_bits = std::uint8_t {};
+      auto paddle_bits = zero_byte;
       const std::array paddles {paddle1, paddle2, paddle3, paddle4};
       for (std::size_t index = 0; index < paddles.size(); ++index) {
         if (normalized.buttons.test(paddles[index])) {
-          paddle_bits |= static_cast<std::uint8_t>(1U << index);
+          paddle_bits |= std::byte {1} << index;
         }
       }
-      report.push_back(paddle_bits);
+      report.push_back(std::to_integer<std::uint8_t>(paddle_bits));
     }
 
     report.resize(profile.input_report_size, 0);

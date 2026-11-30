@@ -142,10 +142,11 @@ TEST(ReportTest, PacksStandardGamepadReport) {
 TEST(ReportTest, PacksStandardGamepadPaddles) {
   auto profile = lvh::profiles::generic_gamepad();
 
+  using enum lvh::GamepadButton;
   lvh::GamepadState state;
-  state.buttons.set(lvh::GamepadButton::paddle1);
-  state.buttons.set(lvh::GamepadButton::paddle3);
-  state.buttons.set(lvh::GamepadButton::paddle4);
+  state.buttons.set(paddle1);
+  state.buttons.set(paddle3);
+  state.buttons.set(paddle4);
 
   const auto report = lvh::reports::pack_input_report(profile, state);
 
