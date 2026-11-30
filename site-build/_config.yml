@@ -1,0 +1,35 @@
+---
+title: libvirtualhid
+url: https://app.lizardbyte.dev
+baseurl: /libvirtualhid
+theme: jekyll-theme-jackal
+permalink: /:year-:month-:day-:title/
+
+windows_license_purchase_url: https://buy.polar.sh/polar_cl_zj6Io5NVukXfZSl97ULtFvImfI5L1jbL2cSnc0Y72Pt
+
+jackal:
+  copyright: LizardByte
+  product:
+    logo: /assets/img/navbar-avatar.png
+    container: wide
+    brand_styles: /assets/css/jackal-site.css
+  nav:
+    - label: LizardByte
+      url: https://app.lizardbyte.dev/
+    - label: Blog
+      url: https://app.lizardbyte.dev/blog/
+    - label: Support
+      url: https://app.lizardbyte.dev/support/
+    - label: GitHub
+      url: https://github.com/LizardByte/libvirtualhid
+  footer:
+    - label: Explore projects
+      url: https://app.lizardbyte.dev/
+    - label: Get support
+      url: https://app.lizardbyte.dev/support/
+    - label: Privacy
+      url: https://app.lizardbyte.dev/privacy/
+    - label: Terms
+      url: https://app.lizardbyte.dev/terms/
+    - label: Licenses
+      url: https://app.lizardbyte.dev/licenses/

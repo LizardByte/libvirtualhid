@@ -32,6 +32,7 @@ jobs:
           retention-days: 1
 
   call-jekyll-build:
+    if: github.event_name == 'pull_request'
     needs: prep
     permissions:
       contents: read
@@ -45,3 +46,44 @@ jobs:
       gh_bot_name: ${{ vars.GH_BOT_NAME }}
       site_artifact: 'prep'
       target_branch: 'gh-pages'
+
+  jackal:
+    name: Build with Jackal
+    uses: LizardByte/jackal/.github/workflows/jekyll-build.yml@1df2ab426dd3710bece748b8806e59c695a0e858
+    permissions:
+      contents: read
+    with:
+      source_dir: gh-pages-template
+      bundle_dir: site-build
+      config_files: _config.yml
+      upload_pages: true
+
+  preview:
+    name: Post the preview command
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id
+    needs: jackal
+    uses: LizardByte/jackal/.github/workflows/jekyll-preview-comment.yml@1df2ab426dd3710bece748b8806e59c695a0e858
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: needs.jackal.outputs.pages_artifact != ''
+    needs: jackal
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
+        with:
+          artifact_name: ${{ needs.jackal.outputs.pages_artifact }}
