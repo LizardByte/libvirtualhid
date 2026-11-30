@@ -551,7 +551,7 @@ namespace {
    */
   NTSTATUS create_vhf_device(WDFDEVICE device, const std::shared_ptr<DeviceRecord> &record) {
     GUID container_id {};
-    auto status = lvh::detail::windows::assign_vhf_container_id(record->request.device_type, container_id);
+    auto status = lvh::detail::windows::assign_vhf_container_id(record->request, container_id);
     if (!NT_SUCCESS(status)) {
       trace_status("create_vhf_device assign_vhf_container_id", status);
       return status;

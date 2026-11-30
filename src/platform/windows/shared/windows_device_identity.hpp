@@ -45,25 +45,6 @@ namespace lvh::detail::windows {
     return status;
   }
 
-  /**
-   * @brief Select the Plug and Play container for a VHF device.
-   *
-   * A separate container lets Windows distinguish each virtual mouse from an
-   * integrated pointing device eligible for touchpad click suppression.
-   * Keyboards and gamepads use VHF's default container selection.
-   *
-   * @param device_type Windows protocol device type.
-   * @param container_id Destination for the GUID, or a zero GUID for the default.
-   * @return Zero on success or a Windows error if GUID generation fails.
-   */
-  inline NTSTATUS assign_vhf_container_id(std::uint32_t device_type, GUID &container_id) {
-    container_id = {};
-    if (device_type == LVH_WINDOWS_DEVICE_MOUSE) {
-      return generate_random_guid(container_id);
-    }
-    return 0;
-  }
-
   constexpr wchar_t hardware_id_hex_digit(std::uint16_t value) {
     constexpr auto digits = L"0123456789ABCDEF";
     return digits[value & 0x0FU];
@@ -116,6 +97,26 @@ namespace lvh::detail::windows {
 
   constexpr bool uses_xinputhid_match_id(std::uint32_t gamepad_kind) {
     return is_xbox_gamepad(gamepad_kind);
+  }
+
+  /**
+   * @brief Select the Plug and Play container for a VHF device.
+   *
+   * Separate containers distinguish virtual mice from integrated pointing
+   * devices subject to touchpad click suppression. Each XInputHID gamepad
+   * also gets its own container so its device nodes can be grouped as one
+   * controller.
+   *
+   * @param request Device creation request.
+   * @param container_id Destination for the GUID, or a zero GUID for the default.
+   * @return Zero on success or a Windows error if GUID generation fails.
+   */
+  inline NTSTATUS assign_vhf_container_id(const LvhWindowsCreateDeviceRequest &request, GUID &container_id) {
+    container_id = {};
+    if (request.device_type == LVH_WINDOWS_DEVICE_MOUSE || (request.device_type == LVH_WINDOWS_DEVICE_GAMEPAD && uses_xinputhid_match_id(request.gamepad_kind))) {
+      return generate_random_guid(container_id);
+    }
+    return 0;
   }
 
   inline std::wstring make_hardware_ids(const LvhWindowsCreateDeviceRequest &request) {
