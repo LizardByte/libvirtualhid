@@ -35,6 +35,7 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -854,12 +855,12 @@ TEST_F(WindowsConsumerTest, FourVhfXboxGamepadsPublishDistinctXInputState) {
     options.metadata.global_index = static_cast<int>(index);
     options.metadata.client_relative_index = static_cast<int>(index);
     options.metadata.client_type = lvh::ClientControllerType::xbox;
-    options.metadata.stable_id = "xinput-four-gamepads-" + std::to_string(index);
+    options.metadata.stable_id = std::format("xinput-four-gamepads-{}", index);
     auto created = lvh::GamepadStateAdapter::create(*runtime, options);
     ASSERT_TRUE(created) << created.status.message();
     ASSERT_TRUE(created.adapter->set_button(markers.at(index), true).ok());
     gamepads.at(index) = std::move(created.adapter);
-    if (index == 0 && !wait_for_new_xinput_slot(xinput, previous_slots)) {
+    if (index == 0 && !wait_for_new_xinput_slot(xinput, previous_slots).has_value()) {
       GTEST_SKIP() << "XInput did not enumerate even one VHF gamepad in this Windows environment";
     }
   }
