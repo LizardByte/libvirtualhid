@@ -90,6 +90,8 @@ namespace lvh {
     support.supports_battery = profile.capabilities.supports_battery;
     support.supports_misc1_button = supports_common_misc1_button(profile.gamepad_kind);
     support.supports_touchpad_button = profile.capabilities.supports_touchpad;
+    // The Generic Controller exposes four rear paddles as HID buttons 17-20.
+    support.supported_rear_paddle_count = profile.gamepad_kind == GamepadProfileKind::generic ? 4U : 0U;
 
     return support;
   }

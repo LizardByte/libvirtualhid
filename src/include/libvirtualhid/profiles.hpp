@@ -16,6 +16,10 @@ namespace lvh::profiles {
   /**
    * @brief Create the generic HID gamepad profile.
    *
+   * The profile exposes four rear paddles. HID backends report them as buttons
+   * 17-20 after the axes; the Linux `uinput` backend uses
+   * `BTN_TRIGGER_HAPPY5` to `BTN_TRIGGER_HAPPY8`.
+   *
    * @return Generic gamepad device profile.
    */
   DeviceProfile generic_gamepad();

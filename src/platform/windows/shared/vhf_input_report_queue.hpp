@@ -232,7 +232,8 @@ namespace lvh::detail::windows {
       }
 
       if (gamepad_kind_ == LVH_WINDOWS_GAMEPAD_GENERIC) {
-        return equal_at(left, right, {0U, 1U, 2U});
+        // Report ID, 16 button bits, and the rear-paddle byte after the six axes.
+        return equal_at(left, right, {0U, 1U, 2U, 9U});
       }
       if (gamepad_kind_ == LVH_WINDOWS_GAMEPAD_XBOX_ONE || gamepad_kind_ == LVH_WINDOWS_GAMEPAD_XBOX_SERIES) {
         return equal_at(left, right, {12U, 13U, 14U, 15U});

@@ -1201,7 +1201,7 @@ namespace lvh::reports {
     const DeviceProfile &profile,
     const GamepadState &state
   ) {
-    constexpr std::size_t standard_report_size = 9;
+    constexpr std::size_t standard_report_size = 10;
     if (profile.input_report_size < standard_report_size) {
       return {};
     }
@@ -1218,6 +1218,19 @@ namespace lvh::reports {
     report.push_back(normalize_u8_axis(-normalized.right_stick.y));
     report.push_back(normalize_trigger(normalized.left_trigger));
     report.push_back(normalize_trigger(normalized.right_trigger));
+
+    // Rear paddles 1-4 as bits 0-3 (HID buttons 17-20).
+    {
+      using enum GamepadButton;
+      auto paddle_bits = std::uint8_t {};
+      const std::array paddles {paddle1, paddle2, paddle3, paddle4};
+      for (std::size_t index = 0; index < paddles.size(); ++index) {
+        if (normalized.buttons.test(paddles[index])) {
+          paddle_bits |= static_cast<std::uint8_t>(1U << index);
+        }
+      }
+      report.push_back(paddle_bits);
+    }
 
     report.resize(profile.input_report_size, 0);
     return report;

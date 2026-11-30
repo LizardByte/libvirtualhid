@@ -242,8 +242,9 @@ TEST(GamepadAdapterTest, RejectsUnsupportedPartialUpdates) {
   EXPECT_EQ(adapter.clear_battery().code(), lvh::ErrorCode::unsupported_profile);
   EXPECT_EQ(adapter.clear_touchpad_contact(0).code(), lvh::ErrorCode::unsupported_profile);
   EXPECT_EQ(adapter.set_button(lvh::GamepadButton::touchpad, true).code(), lvh::ErrorCode::unsupported_profile);
-  EXPECT_EQ(adapter.set_button(lvh::GamepadButton::paddle1, true).code(), lvh::ErrorCode::unsupported_profile);
   EXPECT_EQ(adapter.gamepad()->submit_count(), 1U);
+  // The Generic Controller exposes four rear paddles.
+  EXPECT_TRUE(adapter.set_button(lvh::GamepadButton::paddle1, true).ok());
 }
 
 TEST(GamepadAdapterTest, RejectsInvalidCreationAndClosedAdapterUpdates) {

@@ -56,7 +56,7 @@ namespace {
 
   TEST(WindowsVhfInputReportQueueTest, CollapsesAnAxisBurstToItsLatestState) {
     VhfInputReportQueue queue {LVH_WINDOWS_DEVICE_GAMEPAD, LVH_WINDOWS_GAMEPAD_GENERIC, LVH_WINDOWS_BUS_USB, 1U};
-    auto latest = make_report(9U, 1U);
+    auto latest = make_report(10U, 1U);
     for (std::uint8_t axis = 0U; axis < 64U; ++axis) {
       latest[3] = axis;
       queue.push(latest);
@@ -69,7 +69,7 @@ namespace {
 
   TEST(WindowsVhfInputReportQueueTest, PreservesButtonTransitionsWhileCoalescingTheirAxes) {
     VhfInputReportQueue queue {LVH_WINDOWS_DEVICE_GAMEPAD, LVH_WINDOWS_GAMEPAD_GENERIC, LVH_WINDOWS_BUS_USB, 1U};
-    auto neutral = make_report(9U, 1U);
+    auto neutral = make_report(10U, 1U);
     neutral[3] = 10U;
     auto pressed = neutral;
     pressed[1] = 1U;
@@ -152,6 +152,30 @@ namespace {
     }
   }
 
+  TEST(WindowsVhfInputReportQueueTest, PreservesGenericRearPaddleTransitions) {
+    const auto profile = lvh::profiles::generic_gamepad();
+    VhfInputReportQueue queue {
+      LVH_WINDOWS_DEVICE_GAMEPAD,
+      LVH_WINDOWS_GAMEPAD_GENERIC,
+      LVH_WINDOWS_BUS_USB,
+      profile.report_id,
+    };
+
+    auto state = lvh::GamepadState {};
+    queue.push(lvh::reports::pack_input_report(profile, state));
+    state.buttons.set(lvh::GamepadButton::paddle2);
+    queue.push(lvh::reports::pack_input_report(profile, state));
+    EXPECT_EQ(queue.size(), 2U);
+
+    state.left_stick.x = 0.5F;
+    queue.push(lvh::reports::pack_input_report(profile, state));
+    EXPECT_EQ(queue.size(), 2U);
+
+    state.buttons.reset(lvh::GamepadButton::paddle2);
+    queue.push(lvh::reports::pack_input_report(profile, state));
+    EXPECT_EQ(queue.size(), 3U);
+  }
+
   TEST(WindowsVhfInputReportQueueTest, CoalescesContinuousTriggerMovementAndPreservesNativeThresholdChanges) {
     struct TriggerCase {
       lvh::DeviceProfile profile;
@@ -229,7 +253,7 @@ namespace {
     VhfInputReportQueue queue {LVH_WINDOWS_DEVICE_GAMEPAD, LVH_WINDOWS_GAMEPAD_GENERIC, LVH_WINDOWS_BUS_USB, 1U};
     constexpr auto submitted_reports = vhf_max_pending_input_reports + 8U;
     for (std::size_t index = 0U; index < submitted_reports; ++index) {
-      auto report = make_report(9U, 1U);
+      auto report = make_report(10U, 1U);
       report[1] = static_cast<std::uint8_t>(index % 2U);
       report[3] = static_cast<std::uint8_t>(index);
       queue.push(std::move(report));

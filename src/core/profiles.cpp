@@ -21,11 +21,16 @@ namespace lvh::profiles {
 
     constexpr std::uint8_t standard_button_count = 16;
 
+    constexpr std::uint8_t standard_paddle_count = 4;
+
     constexpr std::uint8_t common_axis_count = 6;
 
     constexpr std::size_t common_button_bytes = 2;
 
     constexpr std::size_t common_report_size = 1 + common_button_bytes + common_axis_count;
+
+    // Generic Controller: common report plus one byte for the four rear paddles.
+    constexpr std::size_t standard_report_size = 1 + common_button_bytes + common_axis_count + 1;
 
     constexpr std::size_t common_output_report_size = 5;
 
@@ -417,6 +422,29 @@ namespace lvh::profiles {
         0x35,  // Usage (Rz)
         0x81,
         0x02,  // Input (Data,Var,Abs)
+        // Rear paddles: buttons 17-20 in one extra byte after the axes.
+        0x05,
+        0x09,  // Usage Page (Button)
+        0x19,
+        static_cast<std::uint8_t>(standard_button_count + 1U),  // Usage Minimum (Button 17)
+        0x29,
+        static_cast<std::uint8_t>(standard_button_count + standard_paddle_count),  // Usage Maximum (Button 20)
+        0x15,
+        0x00,  // Logical Minimum (0)
+        0x25,
+        0x01,  // Logical Maximum (1)
+        0x75,
+        0x01,  // Report Size (1)
+        0x95,
+        standard_paddle_count,  // Report Count (4)
+        0x81,
+        0x02,  // Input (Data,Var,Abs)
+        0x75,
+        0x01,  // Report Size (1)
+        0x95,
+        static_cast<std::uint8_t>(8U - standard_paddle_count),  // Report Count (4)
+        0x81,
+        0x03,  // Input (Const,Var,Abs) padding
       };
 
       if (supports_rumble) {
@@ -1931,6 +1959,7 @@ namespace lvh::profiles {
         version,
         capabilities
       );
+      profile.input_report_size = standard_report_size;
       profile.report_descriptor =
         make_standard_gamepad_report_descriptor(profile.report_id, profile.capabilities.supports_rumble);
       if (profile.capabilities.supports_rumble) {

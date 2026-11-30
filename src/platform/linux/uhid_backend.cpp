@@ -371,6 +371,27 @@ namespace lvh::detail {
       return std::nullopt;
     }
 
+    /**
+     * @brief Get the evdev codes used for rear paddles on a uinput gamepad profile.
+     *
+     * The codes follow the Linux xpad driver's Xbox Elite paddle convention.
+     *
+     * @param kind Gamepad profile kind.
+     * @return Paddle codes in paddle1 to paddle4 order, or an empty span when the profile has no paddles.
+     */
+    std::span<const int> uinput_paddle_buttons(GamepadProfileKind kind) {
+      static constexpr std::array generic_paddles {
+        BTN_TRIGGER_HAPPY5,
+        BTN_TRIGGER_HAPPY6,
+        BTN_TRIGGER_HAPPY7,
+        BTN_TRIGGER_HAPPY8,
+      };
+      if (kind == GamepadProfileKind::generic) {
+        return generic_paddles;
+      }
+      return {};
+    }
+
     bool uses_sparse_uinput_button_slots(GamepadProfileKind kind) {
       using enum GamepadProfileKind;
 
@@ -1447,6 +1468,11 @@ namespace lvh::detail {
       }
       if (const auto misc1_button = uinput_misc1_button(profile_kind); misc1_button.has_value()) {
         if (const auto status = enable_evdev_code(device, EV_KEY, *misc1_button, "gamepad auxiliary button"); !status.ok()) {
+          return status;
+        }
+      }
+      for (const auto button : uinput_paddle_buttons(profile_kind)) {
+        if (const auto status = enable_evdev_code(device, EV_KEY, button, "gamepad rear paddle"); !status.ok()) {
           return status;
         }
       }
@@ -2806,6 +2832,13 @@ namespace lvh::detail {
         }
         if (const auto misc1_button = uinput_misc1_button(profile_kind_); misc1_button.has_value()) {
           if (const auto status = emit_event(EV_KEY, *misc1_button, buttons.test(misc1) ? 1 : 0); !status.ok()) {
+            return status;
+          }
+        }
+        const std::array paddles {paddle1, paddle2, paddle3, paddle4};
+        const auto paddle_codes = uinput_paddle_buttons(profile_kind_);
+        for (std::size_t index = 0; index < paddle_codes.size() && index < paddles.size(); ++index) {
+          if (const auto status = emit_event(EV_KEY, paddle_codes[index], buttons.test(paddles[index]) ? 1 : 0); !status.ok()) {
             return status;
           }
         }

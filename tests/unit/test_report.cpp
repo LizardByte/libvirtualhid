@@ -136,6 +136,23 @@ TEST(ReportTest, PacksStandardGamepadReport) {
   EXPECT_EQ(report[6], 191);  // Right stick Y.
   EXPECT_EQ(report[7], 64);  // Left trigger.
   EXPECT_EQ(report[8], 255);  // Right trigger.
+  EXPECT_EQ(report[9], 0x00);  // No rear paddles.
+}
+
+TEST(ReportTest, PacksStandardGamepadPaddles) {
+  auto profile = lvh::profiles::generic_gamepad();
+
+  lvh::GamepadState state;
+  state.buttons.set(lvh::GamepadButton::paddle1);
+  state.buttons.set(lvh::GamepadButton::paddle3);
+  state.buttons.set(lvh::GamepadButton::paddle4);
+
+  const auto report = lvh::reports::pack_input_report(profile, state);
+
+  ASSERT_EQ(report.size(), 10U);
+  EXPECT_EQ(report[1], 0x00);
+  EXPECT_EQ(report[2], 0x00);
+  EXPECT_EQ(report[9], 0x0D);  // Paddles 1, 3 and 4.
 }
 
 TEST(ReportTest, PacksXboxGipReport) {
