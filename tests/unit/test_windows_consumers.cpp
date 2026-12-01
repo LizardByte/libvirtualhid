@@ -35,6 +35,7 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -823,6 +824,70 @@ TEST_F(WindowsConsumerTest, XInputDoesNotExposeSubmittedXboxBattery) {
   EXPECT_EQ(battery.BatteryLevel, BATTERY_LEVEL_EMPTY);
 
   ASSERT_TRUE(created.adapter->close().ok());
+}
+
+/**
+ * @brief Verify that four simultaneous VHF Xbox controllers each supply XInput state.
+ */
+TEST_F(WindowsConsumerTest, FourVhfXboxGamepadsPublishDistinctXInputState) {
+  XInputApi xinput;
+  ASSERT_TRUE(xinput);
+  const auto previous_slots = current_xinput_slots(xinput);
+  if (!previous_slots.empty()) {
+    GTEST_SKIP() << "The four-controller test requires all XInput slots to be free";
+  }
+
+  lvh::RuntimeOptions runtime_options;
+  runtime_options.backend = lvh::BackendKind::platform_default;
+  auto runtime = lvh::Runtime::create(runtime_options);
+  ASSERT_TRUE(runtime->capabilities().supports_gamepad)
+    << "The installed libvirtualhid Windows driver is required for this integration test";
+
+  using Button = lvh::GamepadButton;
+  constexpr std::array markers {Button::a, Button::b, Button::x, Button::y};
+  const std::set<WORD> expected {XINPUT_GAMEPAD_A, XINPUT_GAMEPAD_B, XINPUT_GAMEPAD_X, XINPUT_GAMEPAD_Y};
+  constexpr WORD marker_mask = XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y;
+  std::array<std::unique_ptr<lvh::GamepadStateAdapter>, XUSER_MAX_COUNT> gamepads;
+  for (std::size_t index = 0; index < gamepads.size(); ++index) {
+    SCOPED_TRACE(index);
+    lvh::CreateGamepadOptions options;
+    options.profile = lvh::profiles::xbox_series();
+    options.metadata.global_index = static_cast<int>(index);
+    options.metadata.client_relative_index = static_cast<int>(index);
+    options.metadata.client_type = lvh::ClientControllerType::xbox;
+    options.metadata.stable_id = std::format("xinput-four-gamepads-{}", index);
+    auto created = lvh::GamepadStateAdapter::create(*runtime, options);
+    ASSERT_TRUE(created) << created.status.message();
+    ASSERT_TRUE(created.adapter->set_button(markers.at(index), true).ok());
+    gamepads.at(index) = std::move(created.adapter);
+    if (index == 0 && !wait_for_new_xinput_slot(xinput, previous_slots).has_value()) {
+      GTEST_SKIP() << "XInput did not enumerate even one VHF gamepad in this Windows environment";
+    }
+  }
+
+  std::set<WORD> observed;
+  const auto deadline = std::chrono::steady_clock::now() + 5s;
+  // A changed report delivers the held marker if the initial report preceded XInput enumeration.
+  bool shoulder_pressed = false;
+  do {
+    shoulder_pressed = !shoulder_pressed;
+    for (const auto &gamepad : gamepads) {
+      ASSERT_TRUE(gamepad->set_button(Button::left_shoulder, shoulder_pressed).ok());
+    }
+    std::this_thread::sleep_for(50ms);
+    observed.clear();
+    for (DWORD slot = 0; slot < XUSER_MAX_COUNT; ++slot) {
+      XINPUT_STATE state {};
+      if (xinput.state(slot, &state) == ERROR_SUCCESS) {
+        observed.insert(static_cast<WORD>(state.Gamepad.wButtons & marker_mask));
+      }
+    }
+  } while (observed != expected && std::chrono::steady_clock::now() < deadline);
+
+  EXPECT_EQ(observed, expected);
+  for (const auto &gamepad : gamepads) {
+    ASSERT_TRUE(gamepad->close().ok());
+  }
 }
 
 TEST_F(WindowsConsumerTest, Xbox360PublishesXInputStateAndRumble) {
