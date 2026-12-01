@@ -1189,8 +1189,8 @@ namespace lvh {
 
   Runtime &Runtime::operator=(Runtime &&other) noexcept {
     Runtime replacement {std::move(other)};
-    // The temporary closes the replaced runtime's devices when it is destroyed.
     state_.swap(replacement.state_);
+    // replacement now owns the old state and closes its devices on scope exit.
     return *this;
   }
 
