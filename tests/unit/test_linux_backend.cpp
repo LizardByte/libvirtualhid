@@ -101,6 +101,7 @@ TEST_F(LinuxBackendTest, TranslatesKeyboardKeys) {
   EXPECT_EQ(lvh::detail::test::linux_key_code(0xBE), KEY_DOT);
   EXPECT_EQ(lvh::detail::test::linux_key_code(0xBF), KEY_SLASH);
   EXPECT_EQ(lvh::detail::test::linux_key_code(0xC0), KEY_GRAVE);
+  EXPECT_EQ(lvh::detail::test::linux_key_code(0xC1), KEY_RO);
   EXPECT_EQ(lvh::detail::test::linux_key_code(0xDB), KEY_LEFTBRACE);
   EXPECT_EQ(lvh::detail::test::linux_key_code(0xDC), KEY_BACKSLASH);
   EXPECT_EQ(lvh::detail::test::linux_key_code(0xDD), KEY_RIGHTBRACE);
