@@ -670,7 +670,7 @@ namespace lvh::detail {
           return OperationStatus::failure(device_closed, "macOS keyboard is closed");
         }
 
-        if (const auto media_key = macos_media_key_type(event.key_code)) {
+        if (const auto media_key = macos_media_key_type(event.key_code); media_key.has_value()) {
           const auto media_event = macos_media_key::create_event(*media_key, event.pressed);
           if (!media_event) {
             return OperationStatus::failure(backend_failure, "create macOS media key event");
