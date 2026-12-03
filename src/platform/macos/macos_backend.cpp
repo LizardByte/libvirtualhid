@@ -18,11 +18,13 @@
 #include <ApplicationServices/ApplicationServices.h>
 #include <Carbon/Carbon.h>
 #include <CoreFoundation/CoreFoundation.h>
+#include <IOKit/hidsystem/ev_keymap.h>
 #include <IOKit/hidsystem/IOLLEvent.h>
 
 // local includes
 #include "core/backend.hpp"
 #include "platform/macos/macos_broker_client.hpp"
+#include "platform/macos/macos_media_key.hpp"
 
 namespace lvh::detail {
   namespace macos {
@@ -221,6 +223,35 @@ namespace lvh::detail {
      * @brief Portable Windows-style key code to macOS virtual key code map.
      */
     constexpr auto key_code_map = make_key_code_map();
+
+    /**
+     * @brief Map a portable media or volume key code to a macOS auxiliary key type.
+     *
+     * The system acts on these keys when they arrive as NX_SYSDEFINED
+     * auxiliary-control events, the way a physical media key is delivered.
+     * VK_MEDIA_STOP has no NX_KEYTYPE_* value and stays unmapped.
+     *
+     * @param key_code Portable Windows-style key code.
+     * @return NX_KEYTYPE_* value, or no value when the key is not a media key.
+     */
+    constexpr std::optional<int> macos_media_key_type(KeyboardKeyCode key_code) {
+      switch (key_code) {
+        case 0xAD:  // VKEY_VOLUME_MUTE
+          return NX_KEYTYPE_MUTE;
+        case 0xAE:  // VKEY_VOLUME_DOWN
+          return NX_KEYTYPE_SOUND_DOWN;
+        case 0xAF:  // VKEY_VOLUME_UP
+          return NX_KEYTYPE_SOUND_UP;
+        case 0xB0:  // VKEY_MEDIA_NEXT_TRACK
+          return NX_KEYTYPE_NEXT;
+        case 0xB1:  // VKEY_MEDIA_PREV_TRACK
+          return NX_KEYTYPE_PREVIOUS;
+        case 0xB3:  // VKEY_MEDIA_PLAY_PAUSE
+          return NX_KEYTYPE_PLAY;
+        default:
+          return std::nullopt;
+      }
+    }
 
     /**
      * @brief Resolve a portable key code to a macOS virtual key code.
@@ -637,6 +668,16 @@ namespace lvh::detail {
 
         if (!open_) {
           return OperationStatus::failure(device_closed, "macOS keyboard is closed");
+        }
+
+        if (const auto media_key = macos_media_key_type(event.key_code)) {
+          const auto media_event = macos_media_key::create_event(*media_key, event.pressed);
+          if (!media_event) {
+            return OperationStatus::failure(backend_failure, "create macOS media key event");
+          }
+          CGEventPost(kCGHIDEventTap, media_event);
+          CFRelease(media_event);
+          return OperationStatus::success();
         }
 
         const auto key = macos_key_code(event.key_code);
