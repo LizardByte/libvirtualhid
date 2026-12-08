@@ -82,10 +82,13 @@ namespace lvh::detail::windows_broker_service {
   constexpr int polar_connect_timeout = 5000;
   constexpr int polar_send_timeout = 5000;
   constexpr int polar_receive_timeout = 10000;
+  /**
+   * @brief Pin activation, validation, and deactivation to the Polar API version used by the broker.
+   */
   constexpr auto polar_request_headers =
     L"Accept: application/json\r\n"
     L"Content-Type: application/json\r\n"
-    L"Polar-Version: 2026-04\r\n";
+    L"Polar-Version: 2026-10\r\n";
   constexpr auto license_validation_interval = lvh::broker_license::validation_interval;
   constexpr auto license_validation_retry_interval = lvh::broker_license::validation_retry_interval;
   constexpr std::size_t unvalidated_active_device_limit = lvh::broker_license::unvalidated_active_device_limit;

@@ -88,6 +88,13 @@ namespace lvh::detail::macos_broker {
       std::string error;
     };
 
+    /**
+     * @brief Send a license request using the pinned Polar API version.
+     *
+     * @param endpoint Polar customer portal endpoint path.
+     * @param body JSON request fields.
+     * @return The HTTP result and parsed response, or a transport error.
+     */
     ApiResult polar_request(NSString *endpoint, NSDictionary *body) {
       ApiResult result;
       @autoreleasepool {
@@ -103,7 +110,7 @@ namespace lvh::detail::macos_broker {
         request.HTTPBody = payload;
         [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
         [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
-        [request setValue:@"2026-04" forHTTPHeaderField:@"Polar-Version"];
+        [request setValue:@"2026-10" forHTTPHeaderField:@"Polar-Version"];
         NSURLSessionConfiguration *configuration = [NSURLSessionConfiguration ephemeralSessionConfiguration];
         configuration.timeoutIntervalForRequest = 15;
         configuration.timeoutIntervalForResource = 20;
