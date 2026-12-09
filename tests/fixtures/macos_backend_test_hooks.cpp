@@ -18,11 +18,13 @@
 #include "core/backend.hpp"
 #include "fixtures/macos_backend_test_hooks.hpp"
 #include "platform/macos/macos_broker_client.hpp"
+#include "platform/macos/macos_media_key.hpp"
 
 // platform includes
 #include <ApplicationServices/ApplicationServices.h>
 #include <Carbon/Carbon.h>
 #include <CoreFoundation/CoreFoundation.h>
+#include <IOKit/hidsystem/ev_keymap.h>
 #include <IOKit/hidsystem/IOLLEvent.h>
 
 namespace {
@@ -247,6 +249,33 @@ namespace lvh::detail::test {
     }
 
     return static_cast<std::uint16_t>(*mapped);
+  }
+
+  std::optional<int> macos_backend_media_key_type(KeyboardKeyCode key_code) {
+    return macos::macos_media_key_type(key_code);
+  }
+
+  MacosMouseEventsResult macos_backend_keyboard_events(const std::vector<KeyboardEvent> &events) {
+    MacosMouseEventsResult captured;
+    MouseEnvironment environment {{.origin_x = 0, .origin_y = 0, .width = 400, .height = 200}};
+    environment.events = &captured;
+
+    macos::MacosKeyboard keyboard {std::make_shared<macos::MacosInputState>()};
+    for (const auto &event : events) {
+      captured.statuses.push_back(keyboard.submit(event));
+    }
+    return captured;
+  }
+
+  std::optional<std::uint32_t> macos_backend_media_key_event_type(int key_type, bool pressed) {
+    const auto event = macos_media_key::create_event(key_type, pressed);
+    if (!event) {
+      return std::nullopt;
+    }
+
+    const auto type = static_cast<std::uint32_t>(CGEventGetType(event));
+    CFRelease(event);
+    return type;
   }
 
   bool macos_backend_is_modifier_key(KeyboardKeyCode key_code) {
