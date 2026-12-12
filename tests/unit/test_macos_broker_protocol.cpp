@@ -193,10 +193,10 @@ TEST(MacosBrokerProtocolTest, XboxEliteSeries2CarriesPaddlesOverBothTransports) 
 TEST(MacosBrokerProtocolTest, XboxEliteSeries2ValidatesShortReports) {
   using namespace lvh::detail::macos_broker;
   Message profile;
-  profile.kind = static_cast<std::uint32_t>(lvh::GamepadProfileKind::xbox_elite_series_2);
+  profile.kind = static_cast<std::uint32_t>(std::to_underlying(lvh::GamepadProfileKind::xbox_elite_series_2));
   profile.input_report_size = 56;
   EXPECT_TRUE(valid_gamepad_kind(profile.kind));
-  EXPECT_TRUE(valid_gamepad_kind(static_cast<std::uint32_t>(lvh::GamepadProfileKind::dualshock4)));
+  EXPECT_TRUE(valid_gamepad_kind(static_cast<std::uint32_t>(std::to_underlying(lvh::GamepadProfileKind::dualshock4))));
   EXPECT_FALSE(valid_gamepad_kind(7U));
   EXPECT_FALSE(valid_gamepad_kind(profile.kind + 1U));
   Message report;
@@ -216,7 +216,7 @@ TEST(MacosBrokerProtocolTest, XboxEliteSeries2ValidatesShortReports) {
   EXPECT_FALSE(valid_submit_request(profile, report));
   report.data[0] = 4;
   EXPECT_TRUE(valid_submit_request(profile, report));
-  profile.kind = static_cast<std::uint32_t>(lvh::GamepadProfileKind::xbox_series);
+  profile.kind = static_cast<std::uint32_t>(std::to_underlying(lvh::GamepadProfileKind::xbox_series));
   EXPECT_FALSE(valid_submit_request(profile, report));
 }
 

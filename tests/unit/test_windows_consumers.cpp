@@ -768,8 +768,8 @@ TEST_F(WindowsConsumerTest, SdlReadsXboxEliteSeries2PaddlesAndWritesFeedback) {
         SDL_PumpEvents();
         std::this_thread::sleep_for(10ms);
       }
-      for (const auto &control : controls) {
-        ASSERT_EQ(SDL_GetGamepadButton(gamepad.get(), control.second), pressed && control.first == button);
+      for (const auto &[mapped_button, sdl_button] : controls) {
+        ASSERT_EQ(SDL_GetGamepadButton(gamepad.get(), sdl_button), pressed && mapped_button == button);
       }
     }
   }

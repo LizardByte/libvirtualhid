@@ -10,7 +10,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <iterator>
 #include <libvirtualhid/types.hpp>
 #include <span>
 #include <vector>
@@ -242,7 +241,7 @@ namespace lvh::detail::xbox_bluetooth {
       descriptor.insert(descriptor.end(), {0x15, 0x00, 0x25, 0x00, 0x75, 0x07, 0x95, 0x01, 0x81, 0x03});
     }
 
-    constexpr std::uint8_t rumble_descriptor[] {
+    constexpr auto rumble_descriptor = std::to_array<std::uint8_t>({
       0x05,
       0x0F,  // Usage Page (Physical Interface Device)
       0x09,
@@ -334,8 +333,8 @@ namespace lvh::detail::xbox_bluetooth {
       0x91,
       0x02,  // Output (Data, Variable, Absolute)
       0xC0,  // End Collection
-    };
-    descriptor.insert(descriptor.end(), std::begin(rumble_descriptor), std::end(rumble_descriptor));
+    });
+    descriptor.insert(descriptor.end(), rumble_descriptor.begin(), rumble_descriptor.end());
 
     if (include_battery) {
       // Keep the native wireless/source flag in a byte and the logical

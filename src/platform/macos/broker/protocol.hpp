@@ -12,6 +12,7 @@
 #include <array>
 #include <cstdint>
 #include <libvirtualhid/types.hpp>
+#include <utility>
 
 namespace lvh::detail::macos_broker {
 
@@ -27,8 +28,8 @@ namespace lvh::detail::macos_broker {
    * @return True for supported built-in gamepads.
    */
   constexpr bool valid_gamepad_kind(std::uint32_t kind) {
-    return kind <= static_cast<std::uint32_t>(GamepadProfileKind::dualshock4) ||
-           kind == static_cast<std::uint32_t>(GamepadProfileKind::xbox_elite_series_2);
+    return kind <= static_cast<std::uint32_t>(std::to_underlying(GamepadProfileKind::dualshock4)) ||
+           kind == static_cast<std::uint32_t>(std::to_underlying(GamepadProfileKind::xbox_elite_series_2));
   }
 
   enum class MessageType : std::uint32_t {
@@ -86,8 +87,7 @@ namespace lvh::detail::macos_broker {
     if (request.size == profile.input_report_size) {
       return true;
     }
-    constexpr auto elite = GamepadProfileKind::xbox_elite_series_2;
-    if (profile.kind == static_cast<std::uint32_t>(elite)) {
+    if (constexpr auto elite = GamepadProfileKind::xbox_elite_series_2; profile.kind == static_cast<std::uint32_t>(std::to_underlying(elite))) {
       return (request.size == xbox_bluetooth::input_report_size(elite) && request.data[0] == xbox_bluetooth::xbox_bluetooth_input_report_id) ||
              (request.size == xbox_bluetooth::battery_report_size && request.data[0] == xbox_bluetooth::xbox_bluetooth_battery_report_id);
     }

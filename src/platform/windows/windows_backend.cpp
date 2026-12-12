@@ -1616,8 +1616,7 @@ namespace lvh::detail {
       auto wired = xbox::make_gip_state_report(state, report, state_->profile.gamepad_kind);
       wired[2] = ++gip_sequence_;
       wired.back() = report[16];  // HID battery strength.
-      const bool guide_pressed = state.buttons.test(GamepadButton::guide);
-      if (guide_pressed != elite_guide_pressed_) {
+      if (const bool guide_pressed = state.buttons.test(GamepadButton::guide); guide_pressed != elite_guide_pressed_) {
         const auto guide = windows::elite_guide_report(gip_sequence_, guide_pressed);
         if (auto status = context_->submit_device_report(state_, guide); !status.ok()) {
           return status;

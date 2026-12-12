@@ -314,8 +314,7 @@ namespace lvh::detail {
      */
     DeviceProfile uhid_transport_profile(const DeviceProfile &requested_profile, bool include_battery) {
       auto transport_profile = requested_profile;
-      const auto kind = requested_profile.gamepad_kind;
-      if (xbox::uses_gip_layout(kind)) {
+      if (const auto kind = requested_profile.gamepad_kind; xbox::uses_gip_layout(kind)) {
         transport_profile.bus_type = BusType::bluetooth;
         transport_profile.product_id = xbox::bluetooth_product_id(requested_profile);
         transport_profile.version = xbox_bluetooth_version;
