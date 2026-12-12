@@ -141,6 +141,24 @@ TEST_F(WindowsBackendTest, XboxReportsOnlySubmitShoulderStateTransitions) {
   }
 }
 
+/**
+ * @brief Late readers can receive a held button in the next sequenced GIP packet.
+ */
+TEST_F(WindowsBackendTest, XboxEliteSeries2SequencesHeldInputForNewReaders) {
+  const auto result = lvh::detail::test::windows_backend_xbox_input_deduplication(lvh::GamepadProfileKind::xbox_elite_series_2);
+  expect_ok(result.create_status);
+  expect_ok(result.close_status);
+  constexpr std::array shoulders {0x10U, 0x10U, 0x20U, 0x20U, 0U};
+  ASSERT_EQ(result.submitted_reports.size(), shoulders.size());
+  for (std::size_t index = 0; index < shoulders.size(); ++index) {
+    const auto &report = result.submitted_reports[index];
+    ASSERT_EQ(report.size(), 51U);
+    EXPECT_EQ(report[0], 0x20U);
+    EXPECT_EQ(report[2], index + 1U);
+    EXPECT_EQ(report[5], shoulders[index]);
+  }
+}
+
 TEST_F(WindowsBackendTest, PlayStationDefaultsUseEffectiveUsbProfiles) {
   const auto result = lvh::detail::test::windows_backend_playstation_transport();
   const auto dualshock4_usb = lvh::profiles::dualshock4_usb();

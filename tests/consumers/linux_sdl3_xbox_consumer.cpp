@@ -470,6 +470,19 @@ namespace {
       }
     }
 
+    if (test_case.profile.gamepad_kind == lvh::GamepadProfileKind::xbox_elite_series_2) {
+      constexpr std::array paddles {
+        ButtonCase {paddle1, SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1},
+        ButtonCase {paddle2, SDL_GAMEPAD_BUTTON_LEFT_PADDLE1},
+        ButtonCase {paddle3, SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2},
+        ButtonCase {paddle4, SDL_GAMEPAD_BUTTON_LEFT_PADDLE2},
+      };
+      for (const auto &[logical, mapped] : paddles) {
+        if (validate_guide_chord(virtual_gamepad, gamepad, logical, mapped) != EXIT_SUCCESS) {
+          return fail("SDL3 did not map an independent Elite paddle");
+        }
+      }
+    }
     if (test_case.profile.gamepad_kind == lvh::GamepadProfileKind::xbox_series) {
       lvh::GamepadState state;
       state.buttons.set(misc1);
@@ -606,7 +619,7 @@ namespace {
 
 int main(int argc, char **argv) {
   if (argc != 2) {
-    std::cerr << "Usage: linux_sdl3_xbox_consumer <xone|xseries>\n";
+    std::cerr << "Usage: linux_sdl3_xbox_consumer <xone|xseries|xelite2>\n";
     return EXIT_FAILURE;
   }
 
@@ -616,6 +629,9 @@ int main(int argc, char **argv) {
   }
   if (profile_name == "xseries") {
     return exercise_profile({lvh::profiles::xbox_series(), 0x0B13, "Xbox Series"});
+  }
+  if (profile_name == "xelite2") {
+    return exercise_profile({lvh::profiles::xbox_elite_series_2(), 0x0B22, "Elite"});
   }
 
   std::cerr << "Unknown profile: " << profile_name << '\n';

@@ -1160,6 +1160,15 @@ TEST_F(LinuxConsumerTest, Sdl3SeesXboxSeriesIdentityMappingsAndFourMotorRumble) 
   const auto result = run_sdl3_xbox_consumer("xseries");
   EXPECT_EQ(result.exit_code, 0) << result.output;
 }
+
+/**
+ * @brief Exercise the Elite BLE identity, Guide chords, paddles and feedback via SDL3.
+ */
+TEST_F(LinuxConsumerTest, Sdl3SeesXboxEliteSeries2PaddlesAndFourMotorRumble) {
+  ASSERT_TRUE(HasReadableWritableDeviceNode("/dev/uhid"));
+  const auto result = run_sdl3_xbox_consumer("xelite2");
+  EXPECT_EQ(result.exit_code, 0) << result.output;
+}
 #endif
 
 TEST_F(LinuxConsumerTest, SdlSeesSwitchProCanonicalButtons) {

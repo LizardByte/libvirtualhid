@@ -22,6 +22,8 @@
 #include "xbox_360_protocol.hpp"
 
 // local includes
+#include "platform/windows/xbox_elite_transport.hpp"
+
 #include <libvirtualhid/profiles.hpp>
 #include <libvirtualhid/report.hpp>
 #include <libvirtualhid/types.hpp>
@@ -94,11 +96,21 @@ namespace lvh::detail::windows {
     return 0U;
   }
 
+  /**
+   * @brief Select the Windows transport for a public gamepad profile.
+   *
+   * Use the generic VHF path for Elite. The Xbox One path adds IG_00, which
+   * lets XInputHID replace the wired interface and hide all four paddles.
+   *
+   * @param kind Requested profile.
+   * @return Gamepad transport understood by the broker and UMDF driver.
+   */
   inline std::uint32_t protocol_gamepad_kind(GamepadProfileKind kind) {
     switch (kind) {
       using enum GamepadProfileKind;
 
       case generic:
+      case xbox_elite_series_2:
         return LVH_WINDOWS_GAMEPAD_GENERIC;
       case xbox_360:
         return LVH_WINDOWS_GAMEPAD_XBOX_360;
@@ -117,7 +129,18 @@ namespace lvh::detail::windows {
     return LVH_WINDOWS_GAMEPAD_GENERIC;
   }
 
+  /**
+   * @brief Resolve the device identity and report layout used by Windows VHF.
+   *
+   * @param requested_profile Public gamepad profile.
+   * @return Profile exposed to the Windows client and broker.
+   */
   inline DeviceProfile effective_vhf_gamepad_profile(const DeviceProfile &requested_profile) {
+    if (requested_profile.gamepad_kind == GamepadProfileKind::xbox_elite_series_2) {
+      auto effective_profile = requested_profile;
+      effective_profile.capabilities.supports_rgb_led = true;
+      return effective_profile;
+    }
     if (requested_profile.bus_type != BusType::bluetooth) {
       return requested_profile;
     }
@@ -195,6 +218,13 @@ namespace lvh::detail::windows {
       output_report_size = xbox_series_windows_output_report_size;
       product_id = xbox_series_windows_product_id;
       device_version = xbox_series_windows_device_version;
+    }
+    if (profile.device_type == DeviceType::gamepad && profile.gamepad_kind == GamepadProfileKind::xbox_elite_series_2) {
+      report_descriptor = xbox_elite_report_descriptor();
+      // Zero selects raw VHF passthrough. Each packet carries its own GIP command ID.
+      report_id = 0;
+      input_report_size = elite_input_size;
+      output_report_size = elite_output_size;
     }
     LvhWindowsCreateDeviceRequest request {};
     request.version = LVH_WINDOWS_CONTROL_PROTOCOL_VERSION;

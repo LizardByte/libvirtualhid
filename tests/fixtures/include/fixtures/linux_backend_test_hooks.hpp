@@ -245,6 +245,11 @@ namespace lvh::detail::test {
      * @brief Whether the profile-specific Consumer field matched the submitted Share state.
      */
     bool saw_profile_consumer_button = false;
+
+    /**
+     * @brief Whether independent Elite paddles were delivered with profile remapping off.
+     */
+    bool saw_paddles = false;
   };
 
   /**
@@ -1065,7 +1070,7 @@ namespace lvh::detail::test {
   /**
    * @brief Exercise an Xbox profile's Bluetooth input and four-motor output through a socketpair.
    *
-   * @param kind Xbox One or Xbox Series profile kind.
+   * @param kind Xbox One, Xbox Series or Xbox Elite Series 2 profile kind.
    * @param advertises_battery Whether client metadata advertises battery support.
    * @param submits_battery Whether submitted state includes battery data.
    * @return Captured lifecycle and protocol observations.

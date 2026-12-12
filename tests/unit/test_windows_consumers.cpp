@@ -483,6 +483,14 @@ namespace {
       });
     }
 
+    /** @brief Wait for SDL to enable both impulse motors. */
+    std::optional<lvh::GamepadOutput> wait_for_trigger_rumble() {
+      return wait_for([](const lvh::GamepadOutput &output) {
+        return output.kind == lvh::GamepadOutputKind::trigger_rumble &&
+               output.left_trigger_rumble > 0U && output.right_trigger_rumble > 0U;
+      });
+    }
+
     std::optional<lvh::GamepadOutput> wait_for_rgb_led(
       std::uint8_t red,
       std::uint8_t green,
@@ -721,6 +729,62 @@ TEST_F(WindowsConsumerTest, SdlHidapiOutputReachesDefaultPlayStationAndSwitchCal
     gamepad.reset();
     ASSERT_TRUE(created.adapter->close().ok());
   }
+}
+
+/**
+ * @brief Verify actual SDL Elite negotiation, independent controls and wired feedback.
+ */
+TEST_F(WindowsConsumerTest, SdlReadsXboxEliteSeries2PaddlesAndWritesFeedback) {
+  using enum lvh::GamepadButton;
+  SdlGamepadSubsystem sdl;
+  ASSERT_TRUE(sdl.initialized()) << SDL_GetError();
+  lvh::RuntimeOptions runtime_options;
+  runtime_options.backend = lvh::BackendKind::platform_default;
+  auto runtime = lvh::Runtime::create(runtime_options);
+  const auto previous = current_sdl_gamepads();
+  lvh::CreateGamepadOptions options;
+  options.profile = lvh::profiles::xbox_elite_series_2();
+  GamepadOutputCapture capture;
+  auto created = lvh::GamepadStateAdapter::create(*runtime, options);
+  ASSERT_TRUE(created) << created.status.message();
+  ASSERT_TRUE(created.adapter->set_button(a, true).ok());
+  auto gamepad = wait_for_new_sdl_gamepad(previous, options.profile.vendor_id, options.profile.product_id);
+  ASSERT_NE(gamepad, nullptr) << SDL_GetError();
+  constexpr std::array controls {
+    std::pair {a, SDL_GAMEPAD_BUTTON_SOUTH},
+    std::pair {guide, SDL_GAMEPAD_BUTTON_GUIDE},
+    std::pair {paddle1, SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1},
+    std::pair {paddle2, SDL_GAMEPAD_BUTTON_LEFT_PADDLE1},
+    std::pair {paddle3, SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2},
+    std::pair {paddle4, SDL_GAMEPAD_BUTTON_LEFT_PADDLE2},
+  };
+  for (const auto &[button, expected] : controls) {
+    SCOPED_TRACE(SDL_GetGamepadStringForButton(expected));
+    for (const bool pressed : {true, false}) {
+      ASSERT_TRUE(created.adapter->set_button(button, pressed).ok());
+      const auto deadline = std::chrono::steady_clock::now() + 2s;
+      while (SDL_GetGamepadButton(gamepad.get(), expected) != pressed && std::chrono::steady_clock::now() < deadline) {
+        SDL_UpdateGamepads();
+        SDL_PumpEvents();
+        std::this_thread::sleep_for(10ms);
+      }
+      for (const auto &control : controls) {
+        ASSERT_EQ(SDL_GetGamepadButton(gamepad.get(), control.second), pressed && control.first == button);
+      }
+    }
+  }
+  capture.attach(*created.adapter);
+  ASSERT_TRUE(SDL_RumbleGamepad(gamepad.get(), 0x1234U, 0x5678U, 1000U)) << SDL_GetError();
+  ASSERT_TRUE(capture.wait_for_rumble(true));
+  // SDL queues the second command until its motor update interval expires.
+  std::this_thread::sleep_for(25ms);
+  SDL_UpdateGamepads();
+  ASSERT_TRUE(SDL_RumbleGamepadTriggers(gamepad.get(), 0x1234U, 0x5678U, 1000U)) << SDL_GetError();
+  ASSERT_TRUE(capture.wait_for_trigger_rumble());
+  ASSERT_TRUE(SDL_SetGamepadLED(gamepad.get(), 12, 34, 56)) << SDL_GetError();
+  EXPECT_TRUE(capture.wait_for_rgb_led(12, 34, 56));
+  gamepad.reset();
+  ASSERT_TRUE(created.adapter->close().ok());
 }
 
 TEST_F(WindowsConsumerTest, SdlExposesSubmittedBatteryStateForNonXboxProfiles) {
@@ -1513,6 +1577,53 @@ TEST_F(WindowsConsumerTest, BatteryStateIsAvailableThroughGetInputReport) {
       << last_get_input_report_error;
     EXPECT_TRUE(created.adapter->close().ok());
   }
+}
+
+/**
+ * @brief Verify that the installed driver publishes independent Elite paddles through HID.
+ */
+TEST_F(WindowsConsumerTest, XboxEliteSeries2PublishesPaddlesWithoutFaceButtons) {
+  using enum lvh::GamepadButton;
+  lvh::RuntimeOptions runtime_options;
+  runtime_options.backend = lvh::BackendKind::platform_default;
+  auto runtime = lvh::Runtime::create(runtime_options);
+  const auto previous_paths = current_gamepad_interface_paths();
+  auto created = runtime->create_gamepad(lvh::profiles::xbox_elite_series_2());
+  ASSERT_TRUE(created) << created.status.message();
+  const auto &profile = created.gamepad->profile();
+  EXPECT_EQ(profile.product_id, 0x0B00U);
+  const auto device = wait_for_new_interface(previous_paths, profile.vendor_id, profile.product_id);
+  ASSERT_TRUE(device.has_value());
+  ASSERT_EQ(device->input_report_size, 51U);
+  EXPECT_EQ(device->output_report_size, 13U);
+  Handle reader {CreateFileW(
+    device->path.c_str(),
+    GENERIC_READ,
+    FILE_SHARE_READ | FILE_SHARE_WRITE,
+    nullptr,
+    OPEN_EXISTING,
+    FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED,
+    nullptr
+  )};
+  ASSERT_TRUE(reader) << GetLastError();
+  lvh::GamepadState state;
+  state.battery = lvh::GamepadBattery {.state = lvh::GamepadBatteryState::discharging, .percentage = 50};
+  constexpr std::array masks {std::pair {paddle1, 1U}, std::pair {paddle2, 4U}, std::pair {paddle3, 2U}, std::pair {paddle4, 8U}};
+  for (const auto &[button, mask] : masks) {
+    for (const bool pressed : {true, false}) {
+      state.buttons.set(button, pressed);
+      ASSERT_TRUE(created.gamepad->submit(state).ok());
+      const auto input = read_hid_report_with_timeout(reader.get(), device->input_report_size, 5s);
+      ASSERT_TRUE(input.has_value());
+      ASSERT_EQ(input->size(), device->input_report_size);
+      EXPECT_EQ(input->at(0), 0x20U);
+      EXPECT_EQ(input->at(4), 0U);
+      EXPECT_EQ(input->at(5), 0U);
+      EXPECT_EQ(input->at(18), pressed ? mask : 0U);
+      EXPECT_EQ(input->at(50), 128U);
+    }
+  }
+  EXPECT_TRUE(created.gamepad->close().ok());
 }
 
 TEST_F(WindowsConsumerTest, XboxSeriesNativeInputCarriesShareButton) {

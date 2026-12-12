@@ -42,12 +42,13 @@ companion stay behind backend implementations.
 
 ## 🎮 Capabilities
 
-- Gamepad profiles for generic HID, Xbox 360, Xbox One, Xbox Series,
-  DualShock 4, DualSense, and Nintendo Switch Pro-style controllers.
-- Descriptor-driven PlayStation, Switch Pro, Xbox One, and Xbox Series gamepads
-  through Linux `uhid`; Generic and Xbox 360 gamepads plus keyboard, mouse,
-  touchscreen, trackpad, and pen tablet devices through `uinput`. Xbox One and
-  Xbox Series fall back to `uinput` when `uhid` is unavailable.
+- Gamepad profiles for generic HID, Xbox 360, Xbox One, Xbox Series, Xbox
+  Elite Series 2 with four independent paddles, DualShock 4, DualSense,
+  and Nintendo Switch Pro-style controllers.
+- Linux `uhid` support for PlayStation, Switch Pro, Xbox One, Xbox Series,
+  and Xbox Elite Series 2. The Xbox profiles can fall back to
+  `uinput`, which also handles Generic and Xbox 360 gamepads, keyboards,
+  mice, touchscreens, trackpads, and pen tablets.
 - Windows gamepads, keyboards, and Raw Input-visible mice through user-mode
   UMDF2 drivers. Xbox 360 uses a broker-owned XUSB software-device personality;
   the other profiles use Virtual HID Framework. Win32 keyboard and mouse

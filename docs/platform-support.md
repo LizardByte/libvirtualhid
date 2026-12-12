@@ -7,7 +7,7 @@ and effective profile capabilities before enabling optional features.
 | Platform | Gamepads                                                                                           | Other devices                                                                                          | Requirements                                                             |
 |----------|----------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
 | Windows  | Generic, Xbox, PlayStation, Switch Pro                                                             | Driver-backed keyboard and relative mouse; Win32 keyboard, text, and mouse fallback                    | AMD64 UMDF package and machine license for driver-backed devices         |
-| Linux    | Generic and Xbox 360 through `uinput`; PlayStation, Switch Pro, Xbox One and Series through `uhid` | Keyboard, mouse, touchscreen, trackpad, pen tablet through `uinput`; XTest keyboard and mouse fallback | Writable device nodes and required kernel modules                        |
+| Linux    | Generic and Xbox 360 via `uinput`, PlayStation, Switch Pro and newer Xbox profiles via `uhid`      | Keyboard, mouse, touchscreen, trackpad, pen tablet through `uinput`; XTest keyboard and mouse fallback | Writable device nodes and required kernel modules                        |
 | FreeBSD  | Built-in profiles through `uinput`                                                                 | Keyboard, mouse, touchscreen, trackpad, pen tablet through `uinput`; XTest fallback                    | Writable `uinput` device node                                            |
 | macOS    | Built-in profiles through the virtual HID broker                                                   | CoreGraphics keyboard and mouse                                                                        | Signed broker, Apple entitlement, system permission, and machine license |
 
@@ -20,11 +20,15 @@ fallbacks. Unicode text and absolute mouse movement use Win32 even when the
 driver is installed.
 
 Xbox 360 appears to XInput through the package's XUSB companion. The other
-profiles use virtual HID. Battery values submitted for Xbox One and Series
-can be read through HID, but XInput and applications relying on its battery
-API do not receive the remote value. Steam may hide battery indicators for
+profiles use virtual HID. HID clients can read battery values submitted for
+Xbox One, Series, and Elite Series 2. XInput and applications relying on its
+battery API do not receive the remote value. Steam may hide indicators for
 wired virtual devices. Windows PlayStation devices use USB report framing,
 even when the public profile requested Bluetooth.
+
+Xbox Elite Series 2 uses the wired HID interface so SDL3 can read all four
+paddles independently. It supports main and trigger rumble and Guide button
+color feedback. For a game that requires XInput, select Xbox 360 instead.
 
 The published installer targets Windows 11 version 21H2 or later on AMD64.
 Windows 10 version 2004 or later has a best-effort path. Windows ARM64 release
@@ -41,11 +45,9 @@ for the confirmed Xbox 360 profile workaround.
 ## Linux
 
 Linux needs `uhid` for descriptor-driven profiles and `uinput` for the other
-device paths. Xbox One and Series can fall back to `uinput` when `uhid` is
-unavailable; that fallback retains ordinary input and rumble but loses native
-trigger rumble and battery notifications. FreeBSD uses `uinput` for all
-profiles and does not expose descriptor-driven PlayStation, Switch Pro, or
-Xbox features.
+device paths. Xbox One, Series, and Elite Series 2 can fall back to `uinput`
+when `uhid` is unavailable. The fallback retains ordinary input, Elite paddles,
+and main rumble. Trigger rumble and battery notifications require `uhid`.
 
 Install persistent rules such as `/etc/udev/rules.d/60-libvirtualhid.rules`
 for the account running the host application:
@@ -75,8 +77,8 @@ sudo udevadm trigger --subsystem-match=input
 The consuming user may need membership in the `input` group and a new login
 session. Desktop logins may instead receive access through `uaccess`.
 
-Virtual Xbox One and Series controllers use `uhid` with a kernel-only vendor
-marker so physical-controller drivers such as `xpadneo` cannot intercept
+Virtual Xbox One, Series, and Elite Series 2 controllers use `uhid` with a
+kernel-only vendor marker so physical drivers such as `xpadneo` cannot intercept
 Guide-button chords. SDL and the evdev/hidraw interfaces retain the Xbox
 vendor and product IDs. Trigger rumble and battery reporting remain available;
 no change to xpadneo's physical-controller settings is required.
@@ -85,13 +87,15 @@ no change to xpadneo's physical-controller settings is required.
 
 The `uinput` kernel module and a writable `/dev/input/uinput` or
 `/dev/uinput` device are required. Generic and Xbox-family profiles provide
-ordinary controls and rumble. PlayStation and Switch Pro profiles do not expose
+ordinary controls and rumble. Elite Series 2 also exposes four paddles.
+PlayStation and Switch Pro profiles do not expose
 Linux `uhid` features such as motion, battery, or native output reports.
 
 ## macOS
 
 Gamepads require the installed, signed, licensed broker and macOS permission
-to create virtual HID devices. Keyboard and mouse use CoreGraphics and may
+to create virtual HID devices. Elite Series 2 requires a broker build that
+includes the profile. Keyboard and mouse use CoreGraphics and may
 require synthetic-input permission. Touchscreen, trackpad, and pen tablet
 creation are unavailable. See [macOS setup](macos-gamepad.md) for installation
 and diagnostics.
