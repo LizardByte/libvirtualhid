@@ -7,8 +7,8 @@ other profiles use virtual HID. No libvirtualhid kernel-mode driver is
 installed.
 
 Steam Controller (2nd generation) uses native HID input, battery, feature, and
-haptic reports. Install a matching driver and library build that includes the
-profile; the older control protocol cannot describe its larger HID descriptor.
+haptic reports. Install a driver package that includes this profile to emulate
+it. Existing profiles continue to use the same Windows control protocol.
 
 The released MSI targets Windows 11 version 21H2 or later on AMD64. Windows 10
 version 2004 or later has a best-effort compatibility path. Windows ARM64

@@ -8,8 +8,8 @@ them differently.
 
 The Steam Controller (2nd generation) profile uses its native HID descriptor,
 two touchpads, motion sensors, battery reports, and addressable haptic output.
-Select `steam_triton` in the gamepad adapter example. This profile still needs
-validation with a signed macOS broker and a physical controller.
+Install a broker build that includes the profile, then select `steam_triton`
+in the gamepad adapter example.
 
 ## Install and activate
 

@@ -51,8 +51,8 @@ trigger rumble and battery notifications. FreeBSD uses `uinput` for all
 profiles and does not expose descriptor-driven PlayStation, Switch Pro, or
 Xbox features.
 
-Steam Controller (2nd generation) requires `uhid` on Linux; it has no `uinput`
-fallback. FreeBSD does not support this profile.
+Steam Controller (2nd generation) requires `uhid` on Linux. FreeBSD uses
+`uinput` for basic controls without the native Steam Controller HID features.
 
 Install persistent rules such as `/etc/udev/rules.d/60-libvirtualhid.rules`
 for the account running the host application:

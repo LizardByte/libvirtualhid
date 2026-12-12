@@ -220,6 +220,7 @@ TEST(WindowsBrokerValidationTest, AcceptsSteamControllerCreateRequest) {
 
   EXPECT_EQ(request.device.gamepad_kind, LVH_WINDOWS_GAMEPAD_STEAM_TRITON);
   EXPECT_NE(request.device.flags & LVH_WINDOWS_GAMEPAD_FLAG_SUPPORTS_HAPTICS, 0U);
+  EXPECT_EQ(request.device.report_sizes.report_descriptor_size, options.profile.report_descriptor.size());
   EXPECT_TRUE(lvh::windows::broker_validation::valid_request(request));
 }
 
