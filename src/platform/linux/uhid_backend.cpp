@@ -3476,11 +3476,10 @@ namespace lvh::detail {
        * @param stop_token Cancellation token signalled when the UHID device closes.
        */
       void periodic_report_loop(std::stop_token stop_token) {
+        const auto interval_ms = profile_.gamepad_kind == GamepadProfileKind::switch_pro ? switch_pro_periodic_report_ms : playstation_periodic_report_ms;
         const auto interval = profile_.gamepad_kind == GamepadProfileKind::steam_triton ?
                                 std::chrono::microseconds {steam_controller_protocol::input_interval_us} :
-                                std::chrono::duration_cast<std::chrono::microseconds>(
-                                  std::chrono::milliseconds {profile_.gamepad_kind == GamepadProfileKind::switch_pro ? switch_pro_periodic_report_ms : playstation_periodic_report_ms}
-                                );
+                                std::chrono::microseconds {std::chrono::milliseconds {interval_ms}};
         while (!stop_token.stop_requested() && running_) {
           std::this_thread::sleep_for(interval);
           if (stop_token.stop_requested() || !running_ || !open_) {
