@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // local includes
@@ -1481,6 +1482,14 @@ namespace lvh::detail::test {
    * @return Submit status.
    */
   OperationStatus linux_xtest_keyboard_type_text_success();
+
+  /**
+   * @brief Capture the XTest keyboard transitions generated for UTF-8 text.
+   * @param text Text to type.
+   * @param group Active group of the fake XKB keymap.
+   * @return X11 keycodes and their pressed states, in order.
+   */
+  std::vector<std::pair<unsigned int, bool>> linux_xtest_text_keystrokes(const std::string &text, unsigned char group);
 
   /**
    * @brief Submit text through XTest while a fake keycode lookup fails.

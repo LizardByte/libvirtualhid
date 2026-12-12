@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 // platform includes
@@ -207,6 +208,21 @@ TEST_F(LinuxBackendTest, DecodesTextHelpers) {
   EXPECT_EQ(lvh::detail::test::linux_hex_digit_key_code('A'), 0x41);
   EXPECT_EQ(lvh::detail::test::linux_hex_digit_key_code('F'), 0x46);
 }
+
+#if defined(LIBVIRTUALHID_HAVE_XTEST)
+TEST_F(LinuxBackendTest, TypesPrintableAsciiUsingTheActiveXkbGroup) {
+  using Transitions = std::vector<std::pair<unsigned int, bool>>;
+  EXPECT_EQ(
+    lvh::detail::test::linux_xtest_text_keystrokes("aA@", 0),
+    (Transitions {{38, true}, {38, false}, {50, true}, {38, true}, {38, false}, {50, false}, {50, true}, {11, true}, {11, false}, {50, false}})
+  );
+  EXPECT_EQ(
+    lvh::detail::test::linux_xtest_text_keystrokes("@", 1),
+    (Transitions {{50, true}, {24, true}, {24, false}, {50, false}})
+  );
+  EXPECT_EQ(lvh::detail::test::linux_xtest_text_keystrokes("\xC3\xA9", 0).size(), 12U);
+}
+#endif
 
 TEST_F(LinuxBackendTest, CoversLinuxDiscoveryAndIdentityHelpers) {
   EXPECT_EQ(lvh::detail::test::linux_dualsense_mac_address("02:03:04:05:06:07", 0x1020304), "02:03:04:05:06:07");
