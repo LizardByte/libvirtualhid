@@ -273,10 +273,18 @@ namespace lvh::detail::macos_broker {
     }
 
     bool valid_create_request(const Message &request) {
-      return request.type == MessageType::create && request.descriptor_size != 0 && request.descriptor_size <= max_descriptor_size && request.input_report_size != 0 && request.input_report_size <= max_report_size && request.output_report_size <= max_report_size && terminated(request.name) && terminated(request.manufacturer) && terminated(request.stable_id) && request.kind <= static_cast<std::uint32_t>(std::to_underlying(lvh::GamepadProfileKind::dualshock4)) && request.bus <= static_cast<std::uint32_t>(std::to_underlying(lvh::BusType::bluetooth));
+      return request.type == MessageType::create && request.descriptor_size != 0 && request.descriptor_size <= max_descriptor_size && request.input_report_size != 0 && request.input_report_size <= max_report_size && request.output_report_size <= max_report_size && terminated(request.name) && terminated(request.manufacturer) && terminated(request.stable_id) && valid_gamepad_kind(request.kind) && request.bus <= static_cast<std::uint32_t>(std::to_underlying(lvh::BusType::bluetooth));
     }
 
-    void receive_reports(DeviceSession &session, LicenseManager &licenses, bool evaluation, std::uint64_t device_id, std::uint32_t expected_input_size) {
+    /**
+     * @brief Validate each input report against the profile that opened the session.
+     * @param session Virtual device and client connection.
+     * @param licenses Broker license manager.
+     * @param evaluation Whether this device uses an evaluation license.
+     * @param device_id Device identifier for authorization checks.
+     * @param profile Accepted device creation request, including its report sizes.
+     */
+    void receive_reports(DeviceSession &session, LicenseManager &licenses, bool evaluation, std::uint64_t device_id, const Message &profile) {
       // Only the HID input path needs interactive scheduling; licensing stays at its normal QoS.
       static_cast<void>(::pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0));
       Message request;
@@ -292,7 +300,7 @@ namespace lvh::detail::macos_broker {
         if ((descriptor.revents & (POLLHUP | POLLERR | POLLNVAL)) != 0 || !receive_message(session.fd, request) || request.type == MessageType::close) {
           return;
         }
-        if (request.type != MessageType::submit || request.size != expected_input_size || request.size > max_report_size) {
+        if (!valid_submit_request(profile, request)) {
           auto failure = response_with_error(lvh::ErrorCode::invalid_argument, "Invalid gamepad input report");
           static_cast<void>(session.send(failure));
           continue;
@@ -351,7 +359,7 @@ namespace lvh::detail::macos_broker {
       response.type = MessageType::response;
       response.status = 0;
       static_cast<void>(session.send(response));
-      receive_reports(session, licenses, evaluation, device_id, request.input_report_size);
+      receive_reports(session, licenses, evaluation, device_id, request);
       session.open = false;
       IOHIDUserDeviceCancel(device);
       static_cast<void>(dispatch_semaphore_wait(cancelled, DISPATCH_TIME_FOREVER));

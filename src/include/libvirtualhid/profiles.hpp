@@ -42,6 +42,19 @@ namespace lvh::profiles {
   DeviceProfile xbox_series();
 
   /**
+   * @brief Create an Xbox Elite Wireless Controller Series 2 profile.
+   *
+   * The four independent rear buttons use SDL order. `paddle1` and `paddle2`
+   * are the upper right and left paddles, and `paddle3` and `paddle4` are
+   * the lower right and left paddles. The profile has no Share button.
+   * On Windows the wired HID transport supports Guide color feedback and
+   * independent paddles in SDL3. Use the Xbox 360 profile for XInput games.
+   *
+   * @return Elite Series 2 profile with main and trigger rumble and battery reporting.
+   */
+  DeviceProfile xbox_elite_series_2();
+
+  /**
    * @brief Create the PlayStation DualShock 4-compatible gamepad profile.
    *
    * The default uses Bluetooth framing because Linux native-controller

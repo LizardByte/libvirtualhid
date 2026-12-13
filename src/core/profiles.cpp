@@ -12,6 +12,8 @@
 #include <vector>
 
 // local includes
+#include "shared/xbox_protocol.hpp"
+
 #include <libvirtualhid/profiles.hpp>
 
 namespace lvh::profiles {
@@ -32,8 +34,6 @@ namespace lvh::profiles {
     constexpr std::size_t pid_rumble_payload_size = 8;
 
     constexpr std::size_t pid_rumble_output_report_size = pid_rumble_payload_size + 1U;
-
-    constexpr std::size_t xbox_gip_input_report_size = 17;
 
     constexpr std::uint8_t switch_pro_report_id = 0x30;
 
@@ -239,23 +239,37 @@ namespace lvh::profiles {
       );
     }
 
-    std::vector<std::uint8_t> make_xbox_gip_report_descriptor(bool include_share_button) {
-      constexpr std::string_view xbox_one_descriptor =
+    /**
+     * @brief Describe the Xbox HID layout without moving the hat, Guide or battery fields.
+     * @param kind Xbox profile selecting the button usages in the 16-bit button field.
+     * @return Unnumbered input and four-motor output descriptor.
+     */
+    std::vector<std::uint8_t> make_xbox_gip_report_descriptor(GamepadProfileKind kind) {
+      auto descriptor = bytes_from_hex(
         "05010905a101a10009300931150027ffff0000950275108102c0a10009330934150027ffff0000950275108102c0"
         "05010932150026ff039501750a81021500250075069501810305010935150026ff039501750a8102150025007506"
-        "9501810305091901290a950a750181021500250075069501810305010939150125083500463b0166140075049501"
+        "9501810305091901"
+      );
+      const bool elite = kind == GamepadProfileKind::xbox_elite_series_2;
+      const std::uint8_t count = kind == GamepadProfileKind::xbox_series ? 12 : 10;
+      if (elite) {
+        append_descriptor_bytes(descriptor, {0x25, 0x01});  // Logical Maximum (1)
+      }
+      const auto padding = static_cast<std::uint8_t>((elite ? 12 : 16) - count);
+      append_descriptor_bytes(descriptor, {0x29, count, 0x95, count, 0x75, 0x01, 0x81, 0x02});
+      append_descriptor_bytes(descriptor, {0x15, 0x00, 0x25, 0x00, 0x75, padding, 0x95, 0x01, 0x81, 0x03});
+      if (elite) {
+        // Reserve bits 10 and 11. Paddles occupy button usages 13 through 16.
+        append_descriptor_bytes(descriptor, {0x19, 0x0D, 0x29, 0x10, 0x25, 0x01, 0x75, 0x01, 0x95, 0x04, 0x81, 0x02});
+      }
+      const auto tail = bytes_from_hex(
+        "05010939150125083500463b0166140075049501"
         "814275049501150025003500450065008103a102050f099715002501750495019102150025009103097015002564"
         "7508950491020950660110550e26ff009501910209a7910265005500097c9102c005010980a100098515002501"
-        "95017501810215002500750795018103c005060920150026ff00750895018102c0";
-      constexpr std::string_view xbox_series_descriptor =
-        "05010905a101a10009300931150027ffff0000950275108102c0a10009330934150027ffff0000950275108102c0"
-        "05010932150026ff039501750a81021500250075069501810305010935150026ff039501750a8102150025007506"
-        "9501810305091901290c950c750181021500250075049501810305010939150125083500463b0166140075049501"
-        "814275049501150025003500450065008103a102050f099715002501750495019102150025009103097015002564"
-        "7508950491020950660110550e26ff009501910209a7910265005500097c9102c005010980a100098515002501"
-        "95017501810215002500750795018103c005060920150026ff00750895018102c0";
-
-      return bytes_from_hex(include_share_button ? xbox_series_descriptor : xbox_one_descriptor);
+        "95017501810215002500750795018103c005060920150026ff00750895018102c0"
+      );
+      descriptor.insert(descriptor.end(), tail.begin(), tail.end());
+      return descriptor;
     }
 
     std::vector<std::uint8_t> make_switch_pro_report_descriptor() {
@@ -1939,12 +1953,19 @@ namespace lvh::profiles {
       return profile;
     }
 
+    /**
+     * @brief Build a wired Xbox One-family profile with model-specific buttons.
+     * @param kind Xbox model.
+     * @param name Default device name.
+     * @param product_id Microsoft USB product ID.
+     * @param version Device revision.
+     * @return Public profile used by the report packer and platform backends.
+     */
     DeviceProfile make_xbox_gip_profile(
       GamepadProfileKind kind,
       std::string name,
       std::uint16_t product_id,
-      std::uint16_t version,
-      bool include_share_button
+      std::uint16_t version
     ) {
       DeviceProfile profile;
       profile.device_type = DeviceType::gamepad;
@@ -1954,7 +1975,7 @@ namespace lvh::profiles {
       profile.product_id = product_id;
       profile.version = version;
       profile.report_id = 0;
-      profile.input_report_size = xbox_gip_input_report_size;
+      profile.input_report_size = detail::xbox::normalized_input_size;
       profile.output_report_size = pid_rumble_payload_size;
       profile.name = std::move(name);
       profile.manufacturer = "Microsoft";
@@ -1963,7 +1984,10 @@ namespace lvh::profiles {
         .supports_trigger_rumble = true,
         .supports_battery = true,
       };
-      profile.report_descriptor = make_xbox_gip_report_descriptor(include_share_button);
+      if (kind == GamepadProfileKind::xbox_elite_series_2) {
+        profile.capabilities.supported_rear_paddle_count = 4;
+      }
+      profile.report_descriptor = make_xbox_gip_report_descriptor(kind);
       return profile;
     }
 
@@ -2089,8 +2113,7 @@ namespace lvh::profiles {
       GamepadProfileKind::xbox_one,
       "(libvirtualhid) X-Box One Controller",
       0x02EA,
-      0x0408,
-      false
+      0x0408
     );
   }
 
@@ -2099,8 +2122,16 @@ namespace lvh::profiles {
       GamepadProfileKind::xbox_series,
       "(libvirtualhid) X-Box Series Controller",
       0x0B12,
-      0x0500,
-      true
+      0x0500
+    );
+  }
+
+  DeviceProfile xbox_elite_series_2() {
+    return make_xbox_gip_profile(
+      GamepadProfileKind::xbox_elite_series_2,
+      "(libvirtualhid) X-Box Elite Series 2 Controller",
+      0x0B00,
+      0x0513
     );
   }
 
@@ -2164,6 +2195,8 @@ namespace lvh::profiles {
         return xbox_one();
       case GamepadProfileKind::xbox_series:
         return xbox_series();
+      case GamepadProfileKind::xbox_elite_series_2:
+        return xbox_elite_series_2();
       case GamepadProfileKind::dualshock4:
         return dualshock4();
       case GamepadProfileKind::dualsense:
@@ -2181,6 +2214,7 @@ namespace lvh::profiles {
       xbox_360(),
       xbox_one(),
       xbox_series(),
+      xbox_elite_series_2(),
       dualshock4(),
       dualsense(),
       switch_pro(),

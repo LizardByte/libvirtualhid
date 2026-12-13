@@ -19,6 +19,7 @@
 
 // local includes
 #include "shared/switch_pro_protocol.hpp"
+#include "shared/xbox_protocol.hpp"
 
 #include <libvirtualhid/report.hpp>
 
@@ -363,12 +364,17 @@ namespace lvh::reports {
         return std::nullopt;
       }
 
-      if (profile.gamepad_kind != xbox_one && profile.gamepad_kind != xbox_series) {
+      if (!detail::xbox::uses_gip_layout(profile.gamepad_kind)) {
         return std::nullopt;
       }
 
+      // The wired GIP command has a four-byte header and a reserved byte.
+      if (report.size() >= 13U && report[0] == 0x09U && report[3] == 0x09U) {
+        return 5U;
+      }
+
       // Native Xbox Bluetooth transports use report ID 3 followed by the same
-      // eight-byte four-motor rumble payload for both Xbox One and Series.
+      // eight-byte four-motor rumble payload as wired HID.
       if (report.size() >= pid_rumble_report_size && report[0] == 0x03U) {
         return 1U;
       }
@@ -379,7 +385,9 @@ namespace lvh::reports {
       if (report.size() >= pid_rumble_report_size && report[0] == 0U) {
         return 1U;
       }
-      if (report.size() >= pid_rumble_payload_size) {
+      // Elite also has padded firmware and LED commands. Only an exact
+      // eight-byte packet can be an unnumbered Elite rumble payload.
+      if (report.size() == pid_rumble_payload_size || (profile.gamepad_kind != xbox_elite_series_2 && report.size() > pid_rumble_payload_size)) {
         return 0U;
       }
       return std::nullopt;
@@ -520,14 +528,6 @@ namespace lvh::reports {
       };
     }
 
-    constexpr auto xbox_extra_button_map() {
-      using enum GamepadButton;
-
-      return std::array {
-        ButtonBit {11U, misc1},
-      };
-    }
-
     std::uint16_t button_bits(std::span<const ButtonBit> button_map, const ButtonSet &buttons) {
       auto bits = std::uint16_t {};
       for (const auto [bit, button] : button_map) {
@@ -553,11 +553,23 @@ namespace lvh::reports {
       );
     }
 
-    std::uint16_t xbox_gip_button_bits(const ButtonSet &buttons) {
+    /**
+     * @brief Pack the common Xbox buttons and the selected model's extra controls.
+     * @param kind Xbox gamepad model.
+     * @param buttons Logical button state.
+     * @return The 16-bit HID button field.
+     */
+    std::uint16_t xbox_gip_button_bits(GamepadProfileKind kind, const ButtonSet &buttons) {
+      auto extra = 0U;
+      if (kind == GamepadProfileKind::xbox_elite_series_2) {
+        extra = static_cast<unsigned>(detail::xbox::elite_paddles(buttons)) << 12U;
+      } else if (buttons.test(GamepadButton::misc1)) {
+        extra = 0x0800U;
+      }
       return static_cast<std::uint16_t>(
         button_bits(face_shoulder_button_map(), buttons) |
         button_bits(common_menu_button_map(), buttons) |
-        button_bits(xbox_extra_button_map(), buttons)
+        extra
       );
     }
 
@@ -1175,7 +1187,7 @@ namespace lvh::reports {
   }
 
   std::vector<std::uint8_t> pack_xbox_gip_input_report(const DeviceProfile &profile, const GamepadState &state) {
-    if (constexpr std::size_t xbox_gip_input_report_size = 17; profile.input_report_size < xbox_gip_input_report_size) {
+    if (profile.input_report_size < detail::xbox::normalized_input_size) {
       return {};
     }
 
@@ -1188,7 +1200,7 @@ namespace lvh::reports {
     write_u16(report, 6U, normalize_unsigned_axis(-normalized.right_stick.y));
     write_u16(report, 8U, normalize_u10_trigger(normalized.left_trigger));
     write_u16(report, 10U, normalize_u10_trigger(normalized.right_trigger));
-    write_u16(report, 12U, xbox_gip_button_bits(normalized.buttons));
+    write_u16(report, 12U, xbox_gip_button_bits(profile.gamepad_kind, normalized.buttons));
     report[14] = to_byte(xbox_gip_hat_from_buttons(normalized.buttons));
     if (normalized.buttons.test(GamepadButton::guide)) {
       report[15] = std::byte {0x01};
@@ -1321,6 +1333,7 @@ namespace lvh::reports {
 
         case xbox_one:
         case xbox_series:
+        case xbox_elite_series_2:
           return pack_xbox_gip_input_report(profile, state);
         case dualshock4:
           return pack_dualshock4_input_report(profile, state);
@@ -1369,6 +1382,17 @@ namespace lvh::reports {
 
   std::vector<GamepadOutput> parse_output_reports(const DeviceProfile &profile, const std::vector<std::uint8_t> &report) {
     std::vector<GamepadOutput> outputs;
+
+    if (profile.gamepad_kind == GamepadProfileKind::xbox_elite_series_2 && report.size() >= 9U && report[0] == 0x0EU && report[3] == 5U) {
+      GamepadOutput output;
+      output.kind = GamepadOutputKind::rgb_led;
+      output.red = report[6];
+      output.green = report[7];
+      output.blue = report[8];
+      output.raw_report = report;
+      outputs.push_back(std::move(output));
+      return outputs;
+    }
 
     if (profile.gamepad_kind == GamepadProfileKind::dualshock4) {
       const auto byte_report = to_byte_report(report);

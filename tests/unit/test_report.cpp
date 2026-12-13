@@ -434,7 +434,7 @@ TEST(ReportTest, ParsesPidRumbleReports) {
   const std::vector<std::uint8_t> generic_report {generic.report_id, 0x0F, 25, 50, 75, 100, 10, 0, 0};
   expect_outputs(generic, generic_report);
 
-  for (const auto &profile : {lvh::profiles::xbox_one(), lvh::profiles::xbox_series()}) {
+  for (const auto &profile : {lvh::profiles::xbox_one(), lvh::profiles::xbox_series(), lvh::profiles::xbox_elite_series_2()}) {
     const std::vector<std::uint8_t> payload {0x0F, 25, 50, 75, 100, 10, 0, 0};
     expect_outputs(profile, payload);
 
@@ -444,9 +444,27 @@ TEST(ReportTest, ParsesPidRumbleReports) {
   }
 
   const std::vector<std::uint8_t> bluetooth_report {0x03, 0x0F, 25, 50, 75, 100, 10, 0, 0};
-  for (const auto &profile : {lvh::profiles::xbox_one(), lvh::profiles::xbox_series()}) {
+  for (const auto &profile : {lvh::profiles::xbox_one(), lvh::profiles::xbox_series(), lvh::profiles::xbox_elite_series_2()}) {
     expect_outputs(profile, bluetooth_report);
+    expect_outputs(profile, {0x09, 0, 0, 9, 0, 0x0F, 25, 50, 75, 100, 10, 0, 0});
   }
+}
+
+/**
+ * @brief Distinguish the Elite Guide color and firmware commands from motor updates.
+ */
+TEST(ReportTest, XboxEliteSeries2GuideColorDoesNotTriggerRumble) {
+  const auto profile = lvh::profiles::xbox_elite_series_2();
+  std::vector<std::uint8_t> report {0x0E, 0, 1, 5, 0, 0, 12, 34, 56, 0, 0, 0, 0};
+  const auto outputs = lvh::reports::parse_output_reports(profile, report);
+  ASSERT_EQ(outputs.size(), 1U);
+  EXPECT_EQ(outputs[0].kind, lvh::GamepadOutputKind::rgb_led);
+  EXPECT_EQ(outputs[0].red, 12U);
+  EXPECT_EQ(outputs[0].green, 34U);
+  EXPECT_EQ(outputs[0].blue, 56U);
+  EXPECT_EQ(outputs[0].raw_report, report);
+  report[0] = 0x0C;
+  EXPECT_EQ(lvh::reports::parse_output_report(profile, report).kind, lvh::GamepadOutputKind::raw_report);
 }
 
 TEST(ReportTest, PidRumbleHonorsEnableMaskAndDuration) {

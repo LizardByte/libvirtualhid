@@ -219,6 +219,13 @@ TEST(VirtualHidControlModelTest, UpdatesVisibleControlsForProfiles) {
 
   EXPECT_FALSE(control::update_visible_controls_for_profile(dualshock4, visible_buttons, battery_visible));
 
+  const auto elite = lvh::profiles::xbox_elite_series_2();
+  EXPECT_TRUE(control::update_visible_controls_for_profile(elite, visible_buttons, battery_visible));
+  EXPECT_FALSE(visible_button(visible_buttons, lvh::GamepadButton::misc1));
+  EXPECT_TRUE(visible_button(visible_buttons, lvh::GamepadButton::paddle1));
+  EXPECT_TRUE(visible_button(visible_buttons, lvh::GamepadButton::paddle4));
+  EXPECT_TRUE(battery_visible);
+
   const auto generic = lvh::profiles::generic_gamepad();
   EXPECT_TRUE(control::update_visible_controls_for_profile(generic, visible_buttons, battery_visible));
   EXPECT_TRUE(visible_button(visible_buttons, lvh::GamepadButton::misc1));

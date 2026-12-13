@@ -28,8 +28,9 @@
 - title: "Multiple controller profiles"
   icon_fa: "fas fa-layer-group"
   description: >
-    Supports Generic, Xbox One, Xbox Series, DualShock 4, DualSense, and Nintendo
-    Switch Pro-style virtual controller profiles.
+    Supports Generic, Xbox One, Xbox Series, Xbox Elite Series 2 with four
+    independent paddles, DualShock 4, DualSense, and Nintendo Switch Pro-style
+    virtual controller profiles.
 
 - title: "Output feedback"
   icon_fa: "fas fa-wave-square"

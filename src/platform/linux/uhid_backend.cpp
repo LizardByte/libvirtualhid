@@ -110,8 +110,13 @@ namespace lvh::detail {
     // The Bluetooth bus selects the sparse evdev mapping that matches the
     // button capabilities exposed by these Xbox uinput devices.
     constexpr auto xbox_sparse_uinput_bus = BUS_BLUETOOTH;
-    constexpr std::uint16_t xbox_wireless_uinput_product_id = 0x0B20;
-    constexpr std::uint16_t xbox_series_uinput_product_id = 0x0B13;
+    // SDL recognizes these Microsoft evdev codes in Elite hardware order.
+    constexpr std::array elite_paddle_map {
+      std::pair {GamepadButton::paddle1, BTN_TRIGGER_HAPPY5},
+      std::pair {GamepadButton::paddle3, BTN_TRIGGER_HAPPY6},
+      std::pair {GamepadButton::paddle2, BTN_TRIGGER_HAPPY7},
+      std::pair {GamepadButton::paddle4, BTN_TRIGGER_HAPPY8},
+    };
 #if defined(__linux__)
     namespace ps = playstation_feature_reports;
     constexpr auto playstation_periodic_report_ms = 10;
@@ -119,11 +124,7 @@ namespace lvh::detail {
     constexpr auto uhid_start_timeout = std::chrono::seconds {5};
 
     constexpr std::uint16_t xbox_bluetooth_version = 0x0513;
-    constexpr std::uint8_t xbox_bluetooth_input_report_id = 0x01;
-    constexpr std::size_t xbox_bluetooth_input_report_size = 17;
     constexpr std::size_t xbox_bluetooth_rumble_report_size = 9;
-    constexpr std::uint8_t xbox_bluetooth_battery_report_id = 0x04;
-    constexpr std::size_t xbox_bluetooth_battery_report_size = 2;
 #endif
 
     int system_access(const char *path, int mode) {
@@ -260,10 +261,6 @@ namespace lvh::detail {
     bool is_playstation_profile(GamepadProfileKind kind) {
       return kind == GamepadProfileKind::dualshock4 || kind == GamepadProfileKind::dualsense;
     }
-
-    bool is_xbox_uhid_profile(GamepadProfileKind kind) {
-      return kind == GamepadProfileKind::xbox_one || kind == GamepadProfileKind::xbox_series;
-    }
 #endif
 
     bool uses_uinput_gamepad_profile(GamepadProfileKind kind) {
@@ -274,6 +271,7 @@ namespace lvh::detail {
         case xbox_360:
         case xbox_one:
         case xbox_series:
+        case xbox_elite_series_2:
           return true;
         case switch_pro:
         case dualshock4:
@@ -298,6 +296,7 @@ namespace lvh::detail {
         case dualsense:
         case xbox_one:
         case xbox_series:
+        case xbox_elite_series_2:
           return true;
         case generic:
         case xbox_360:
@@ -307,44 +306,25 @@ namespace lvh::detail {
       return false;
     }
 
+    /**
+     * @brief Select a native Bluetooth identity and descriptor for Xbox UHID devices.
+     * @param requested_profile Public gamepad profile.
+     * @param include_battery Whether the client supplies battery reports.
+     * @return Effective transport profile for the UHID create event.
+     */
     DeviceProfile uhid_transport_profile(const DeviceProfile &requested_profile, bool include_battery) {
       auto transport_profile = requested_profile;
-      if (is_xbox_uhid_profile(requested_profile.gamepad_kind)) {
-        const auto series = requested_profile.gamepad_kind == GamepadProfileKind::xbox_series;
+      if (const auto kind = requested_profile.gamepad_kind; xbox::uses_gip_layout(kind)) {
         transport_profile.bus_type = BusType::bluetooth;
-        transport_profile.product_id = series ? xbox_series_uinput_product_id : xbox_wireless_uinput_product_id;
+        transport_profile.product_id = xbox::bluetooth_product_id(requested_profile);
         transport_profile.version = xbox_bluetooth_version;
-        transport_profile.report_id = xbox_bluetooth_input_report_id;
-        transport_profile.input_report_size = xbox_bluetooth_input_report_size;
+        transport_profile.report_id = xbox_bluetooth::xbox_bluetooth_input_report_id;
+        transport_profile.input_report_size = xbox_bluetooth::input_report_size(kind);
         transport_profile.output_report_size = xbox_bluetooth_rumble_report_size;
-        transport_profile.report_descriptor = xbox_bluetooth::make_xbox_bluetooth_report_descriptor(include_battery);
+        transport_profile.report_descriptor = xbox_bluetooth::make_xbox_bluetooth_report_descriptor(kind, include_battery);
       }
       return transport_profile;
     }
-
-    std::vector<std::uint8_t> make_xbox_bluetooth_battery_report(const GamepadBattery &battery) {
-      constexpr auto wireless_battery_source = std::byte {0x04};
-      constexpr std::uint8_t ten_percent_battery_level = 0;
-      constexpr std::uint8_t forty_percent_battery_level = 1;
-      constexpr std::uint8_t seventy_percent_battery_level = 2;
-      constexpr std::uint8_t full_battery_level = 3;
-
-      const auto percentage = std::min<std::uint8_t>(battery.percentage, 100U);
-      auto level = full_battery_level;
-      if (percentage <= 25U) {
-        level = ten_percent_battery_level;
-      } else if (percentage <= 55U) {
-        level = forty_percent_battery_level;
-      } else if (percentage <= 85U) {
-        level = seventy_percent_battery_level;
-      }
-
-      std::vector<std::uint8_t> report(xbox_bluetooth_battery_report_size);
-      report[0] = xbox_bluetooth_battery_report_id;
-      report[1] = std::to_integer<std::uint8_t>(wireless_battery_source | static_cast<std::byte>(level));
-      return report;
-    }
-
 #endif
 
     std::optional<int> uinput_misc1_button(GamepadProfileKind kind) {
@@ -361,6 +341,7 @@ namespace lvh::detail {
           return BTN_Z;
         case xbox_360:
         case xbox_one:
+        case xbox_elite_series_2:
         case dualshock4:
 #if !defined(__FreeBSD__)
         case dualsense:
@@ -372,9 +353,7 @@ namespace lvh::detail {
     }
 
     bool uses_sparse_uinput_button_slots(GamepadProfileKind kind) {
-      using enum GamepadProfileKind;
-
-      return kind == xbox_360 || kind == xbox_one || kind == xbox_series;
+      return kind == GamepadProfileKind::xbox_360 || xbox::uses_gip_layout(kind);
     }
 
     std::uint16_t to_uhid_bus(BusType bus_type) {
@@ -395,11 +374,11 @@ namespace lvh::detail {
      * 16-bit vendor ID, preserving Xbox discovery, rumble, and battery reports.
      *
      * @param profile UHID transport profile.
-     * @return Kernel vendor ID with the virtual marker for Xbox One and Series.
+     * @return Kernel vendor ID with the virtual marker for Xbox Bluetooth profiles.
      */
     std::uint32_t uhid_vendor_id(const DeviceProfile &profile) {
       constexpr std::uint32_t virtual_xbox_vendor_marker = 0x00010000U;
-      return is_xbox_uhid_profile(profile.gamepad_kind) ?
+      return xbox::uses_gip_layout(profile.gamepad_kind) ?
                virtual_xbox_vendor_marker | profile.vendor_id :
                profile.vendor_id;
     }
@@ -409,7 +388,7 @@ namespace lvh::detail {
       // parent in sysfs. UHID devices do not, so expose transports handled by
       // HIDAPI through the Bluetooth HID enumeration path. Xbox transport
       // profiles use the corresponding native Bluetooth identity and framing.
-      if (profile.gamepad_kind == GamepadProfileKind::switch_pro || is_xbox_uhid_profile(profile.gamepad_kind)) {
+      if (profile.gamepad_kind == GamepadProfileKind::switch_pro || xbox::uses_gip_layout(profile.gamepad_kind)) {
         return BUS_BLUETOOTH;
       }
       return to_uhid_bus(profile.bus_type);
@@ -1439,6 +1418,13 @@ namespace lvh::detail {
           }
         }
       }
+      if (profile_kind == GamepadProfileKind::xbox_elite_series_2) {
+        for (const auto &[button, code] : elite_paddle_map) {
+          if (const auto status = enable_evdev_code(device, EV_KEY, code, "Elite paddle"); !status.ok()) {
+            return status;
+          }
+        }
+      }
       if (profile_kind == GamepadProfileKind::switch_pro) {
         for (const auto button : {BTN_TL2, BTN_TR2}) {
           if (const auto status = enable_evdev_code(device, EV_KEY, button, "gamepad trigger button"); !status.ok()) {
@@ -1553,23 +1539,12 @@ namespace lvh::detail {
       }
 
       libevdev_set_name(device.get(), profile.name.c_str());
-      const auto xbox_360 = profile.gamepad_kind == GamepadProfileKind::xbox_360;
-      const auto xbox_one = profile.gamepad_kind == GamepadProfileKind::xbox_one;
-      const auto xbox_series = profile.gamepad_kind == GamepadProfileKind::xbox_series;
-      const auto uses_sparse_xbox_mapping = xbox_360 || xbox_one || xbox_series;
-      auto vendor_id = profile.vendor_id;
-      auto product_id = profile.product_id;
-      if (xbox_one) {
-        product_id = xbox_wireless_uinput_product_id;
-      } else if (xbox_series) {
-        product_id = xbox_series_uinput_product_id;
-      }
       libevdev_set_id_bustype(
         device.get(),
-        uses_sparse_xbox_mapping ? xbox_sparse_uinput_bus : to_uinput_bus(profile.bus_type)
+        uses_sparse_uinput_button_slots(profile.gamepad_kind) ? xbox_sparse_uinput_bus : to_uinput_bus(profile.bus_type)
       );
-      libevdev_set_id_vendor(device.get(), vendor_id);
-      libevdev_set_id_product(device.get(), product_id);
+      libevdev_set_id_vendor(device.get(), profile.vendor_id);
+      libevdev_set_id_product(device.get(), xbox::bluetooth_product_id(profile));
       libevdev_set_id_version(device.get(), profile.version);
 
       if (const auto status = configure_evdev_device(device.get(), profile, mouse_kind); !status.ok()) {
@@ -2805,6 +2780,9 @@ namespace lvh::detail {
         if (const auto status = emit_button_map(buttons, common_button_map); !status.ok()) {
           return status;
         }
+        if (profile_kind_ == GamepadProfileKind::xbox_elite_series_2) {
+          return emit_button_map(buttons, elite_paddle_map);
+        }
         if (const auto misc1_button = uinput_misc1_button(profile_kind_); misc1_button.has_value()) {
           if (const auto status = emit_event(EV_KEY, *misc1_button, buttons.test(misc1) ? 1 : 0); !status.ok()) {
             return status;
@@ -3237,16 +3215,13 @@ namespace lvh::detail {
         const std::vector<std::uint8_t> &report
       ) override {
         std::lock_guard lock {state_mutex_};
-        const auto transport_report = is_xbox_uhid_profile(profile_.gamepad_kind) ?
-                                        xbox_bluetooth::make_xbox_bluetooth_input_report(
-                                          state,
-                                          report,
-                                          profile_.gamepad_kind == GamepadProfileKind::xbox_series
-                                        ) :
+        const auto xbox_transport = xbox::uses_gip_layout(profile_.gamepad_kind);
+        const auto transport_report = xbox_transport ?
+                                        xbox_bluetooth::make_xbox_bluetooth_input_report(state, report, profile_.gamepad_kind) :
                                         report;
         auto status = write_input_report(transport_report);
-        if (status.ok() && supports_battery_ && state.battery && is_xbox_uhid_profile(profile_.gamepad_kind)) {
-          status = write_input_report(make_xbox_bluetooth_battery_report(*state.battery));
+        if (status.ok() && supports_battery_ && state.battery && xbox_transport) {
+          status = write_input_report(xbox_bluetooth::make_battery_report(*state.battery));
         }
         if (status.ok()) {
           last_state_ = state;

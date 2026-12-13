@@ -4,8 +4,11 @@
  */
 #pragma once
 
+#include "shared/xbox_protocol.hpp"
+
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <libvirtualhid/types.hpp>
 #include <span>
@@ -15,8 +18,42 @@ namespace lvh::detail::xbox_bluetooth {
   inline constexpr std::uint8_t xbox_bluetooth_input_report_id = 0x01;
   inline constexpr std::uint8_t xbox_bluetooth_rumble_report_id = 0x03;
   inline constexpr std::uint8_t xbox_bluetooth_battery_report_id = 0x04;
+  inline constexpr std::size_t battery_report_size = 2;
 
-  inline std::vector<std::uint8_t> make_xbox_bluetooth_report_descriptor(bool include_battery) {
+  /**
+   * @brief Convert client charge to the four wireless Xbox battery levels.
+   * @param battery Latest client battery reading.
+   * @return Report ID 4 and the wireless source flag combined with the charge level.
+   */
+  inline std::vector<std::uint8_t> make_battery_report(const GamepadBattery &battery) {
+    const auto percentage = battery.percentage;
+    std::uint8_t level = 3;
+    if (percentage <= 25U) {
+      level = 0;
+    } else if (percentage <= 55U) {
+      level = 1;
+    } else if (percentage <= 85U) {
+      level = 2;
+    }
+    return {xbox_bluetooth_battery_report_id, static_cast<std::uint8_t>(0x04U | level)};
+  }
+
+  /**
+   * @brief Get the Bluetooth input size including the report ID.
+   * @param kind Xbox profile selecting the standard or Elite 5.13+ layout.
+   * @return Number of bytes in report 1.
+   */
+  constexpr std::size_t input_report_size(GamepadProfileKind kind) {
+    return kind == GamepadProfileKind::xbox_elite_series_2 ? 20U : 17U;
+  }
+
+  /**
+   * @brief Build an Xbox Bluetooth gamepad descriptor with optional battery input.
+   * @param kind Xbox profile selecting the secondary button fields.
+   * @param include_battery Whether to declare battery report 4.
+   * @return HID report descriptor.
+   */
+  inline std::vector<std::uint8_t> make_xbox_bluetooth_report_descriptor(GamepadProfileKind kind, bool include_battery) {
     // Match the Xbox Bluetooth input, rumble, and battery report layout.
     // Steam's HIDAPI driver reads these byte offsets for wireless Xbox pads.
     std::vector<std::uint8_t> descriptor {
@@ -186,31 +223,25 @@ namespace lvh::detail::xbox_bluetooth {
       0x01,  // Report Count (1)
       0x81,
       0x03,  // Input (Constant, Variable, Absolute)
-      0x05,
-      0x0C,  // Usage Page (Consumer)
-      0x0A,
-      0xB2,
-      0x00,  // Usage (Record)
-      0x15,
-      0x00,  // Logical Minimum (0)
-      0x25,
-      0x01,  // Logical Maximum (1)
-      0x95,
-      0x01,  // Report Count (1)
-      0x75,
-      0x01,  // Report Size (1)
-      0x81,
-      0x02,  // Input (Data, Variable, Absolute)
-      0x15,
-      0x00,  // Logical Minimum (0)
-      0x25,
-      0x00,  // Logical Maximum (0)
-      0x75,
-      0x07,  // Report Size (7)
-      0x95,
-      0x01,  // Report Count (1)
-      0x81,
-      0x03,  // Input (Constant, Variable, Absolute)
+    };
+
+    if (kind == GamepadProfileKind::xbox_elite_series_2) {
+      // SDL's descriptor parser reads Order Movie (profile zero) followed
+      // by Assign Selection. Its fixed-layout decoder reads bytes 17 and 19.
+      // Mirror the paddles in byte 18 as buttons 21-24 for Linux hid-generic.
+      descriptor.insert(descriptor.end(), {0x75, 0x08, 0x95, 0x01, 0x81, 0x03});  // Reserved byte 16
+      descriptor.insert(descriptor.end(), {0x05, 0x0C, 0x09, 0x85, 0x25, 0x03, 0x81, 0x02});  // Profile
+      descriptor.insert(descriptor.end(), {0x05, 0x09, 0x19, 0x15, 0x29, 0x18, 0x25, 0x01});
+      descriptor.insert(descriptor.end(), {0x75, 0x01, 0x95, 0x04, 0x81, 0x02, 0x81, 0x03});
+      descriptor.insert(descriptor.end(), {0x05, 0x0C, 0x09, 0x81, 0x25, 0x0F});  // Paddle mask
+      descriptor.insert(descriptor.end(), {0x75, 0x04, 0x95, 0x01, 0x81, 0x02, 0x81, 0x03});
+    } else {
+      descriptor.insert(descriptor.end(), {0x05, 0x0C, 0x0A, 0xB2, 0x00});  // Consumer Record
+      descriptor.insert(descriptor.end(), {0x15, 0x00, 0x25, 0x01, 0x95, 0x01, 0x75, 0x01, 0x81, 0x02});
+      descriptor.insert(descriptor.end(), {0x15, 0x00, 0x25, 0x00, 0x75, 0x07, 0x95, 0x01, 0x81, 0x03});
+    }
+
+    constexpr auto rumble_descriptor = std::to_array<std::uint8_t>({
       0x05,
       0x0F,  // Usage Page (Physical Interface Device)
       0x09,
@@ -302,7 +333,8 @@ namespace lvh::detail::xbox_bluetooth {
       0x91,
       0x02,  // Output (Data, Variable, Absolute)
       0xC0,  // End Collection
-    };
+    });
+    descriptor.insert(descriptor.end(), rumble_descriptor.begin(), rumble_descriptor.end());
 
     if (include_battery) {
       // Keep the native wireless/source flag in a byte and the logical
@@ -332,17 +364,24 @@ namespace lvh::detail::xbox_bluetooth {
     return descriptor;
   }
 
+  /**
+   * @brief Convert the common Xbox HID report to Bluetooth report 1.
+   * @param state Logical gamepad input.
+   * @param packed_report Unnumbered HID report containing axes and hat.
+   * @param kind Xbox profile selecting Share or independent rear paddles.
+   * @return Bluetooth report, or an empty vector for truncated input.
+   */
   inline std::vector<std::uint8_t> make_xbox_bluetooth_input_report(
     const GamepadState &state,
     std::span<const std::uint8_t> packed_report,
-    bool include_share_button
+    GamepadProfileKind kind
   ) {
-    if (packed_report.size() < 17U) {
+    if (packed_report.size() < xbox::normalized_input_size) {
       return {};
     }
 
     using enum GamepadButton;
-    std::vector<std::uint8_t> report(17U, 0);
+    std::vector<std::uint8_t> report(input_report_size(kind), 0);
     report[0] = xbox_bluetooth_input_report_id;
     std::copy_n(packed_report.begin(), 8U, report.begin() + 1U);
     std::copy_n(packed_report.begin() + 8U, 4U, report.begin() + 9U);
@@ -357,7 +396,10 @@ namespace lvh::detail::xbox_bluetooth {
       (state.buttons.test(guide) ? 0x10U : 0U) | (state.buttons.test(left_stick) ? 0x20U : 0U) |
       (state.buttons.test(right_stick) ? 0x40U : 0U)
     );
-    if (include_share_button && state.buttons.test(misc1)) {
+    if (kind == GamepadProfileKind::xbox_elite_series_2) {
+      report[19] = xbox::elite_paddles(state.buttons);
+      report[18] = report[19];
+    } else if (kind == GamepadProfileKind::xbox_series && state.buttons.test(misc1)) {
       report[16] = 0x01;
     }
     return report;
