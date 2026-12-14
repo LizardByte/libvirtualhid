@@ -14,34 +14,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  prep:
+  jackal:
+    name: Build with Jackal
+    uses: LizardByte/jackal/.github/workflows/jekyll-build.yml@138318a0865e808d02fb7e7efd28a21366d38409
+    permissions:
+      contents: read
+    with:
+      source_dir: gh-pages-template
+      config_files: _config_jackal.yml
+      upload_pages: true
+
+  preview:
+    name: Post the preview command
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id
+    needs: jackal
+    uses: LizardByte/jackal/.github/workflows/jekyll-preview-comment.yml@138318a0865e808d02fb7e7efd28a21366d38409
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: needs.jackal.outputs.pages_artifact != ''
+    needs: jackal
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
         with:
-          name: prep
-          path: gh-pages-template/
-          if-no-files-found: error
-          include-hidden-files: true
-          retention-days: 1
-
-  call-jekyll-build:
-    needs: prep
-    permissions:
-      contents: read
-    uses: LizardByte/LizardByte.github.io/.github/workflows/jekyll-build.yml@master
-    secrets:
-      GH_BOT_EMAIL: ${{ secrets.GH_BOT_EMAIL }}
-      GH_BOT_TOKEN: ${{ secrets.GH_BOT_TOKEN }}
-    with:
-      base_url: '_auto'
-      clean_gh_pages: true
-      gh_bot_name: ${{ vars.GH_BOT_NAME }}
-      site_artifact: 'prep'
-      target_branch: 'gh-pages'
+          artifact_name: ${{ needs.jackal.outputs.pages_artifact }}
