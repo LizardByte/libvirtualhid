@@ -650,6 +650,11 @@ namespace lvh::detail {
       return it->second;
     }
 
+    /**
+     * @brief Convert a virtual key to a Linux key code, including the ABNT2 extra slash key.
+     * @param key_code Windows virtual key or an extended editing key code.
+     * @return Linux key code, or -1 when the key is unsupported.
+     */
     int key_code_to_linux(KeyboardKeyCode key_code) {
       static constexpr std::array<std::pair<KeyboardKeyCode, int>, 53> special_keys {{
         {0x08, KEY_BACKSPACE},
