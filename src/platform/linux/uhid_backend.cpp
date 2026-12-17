@@ -13,6 +13,7 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <format>
@@ -53,6 +54,7 @@
   #include <X11/extensions/XTest.h>
   #include <X11/keysym.h>
   #include <X11/XF86keysym.h>
+  #include <X11/XKBlib.h>
   #include <X11/Xlib.h>
   #include <X11/Xutil.h>
 #endif
@@ -939,56 +941,199 @@ namespace lvh::detail {
       return static_cast<KeyboardKeyCode>(0x41 + (digit - 'A'));
     }
 
+    /**
+     * @brief Press a Unicode entry chord and release its attempted keys in reverse order.
+     * @param keys Keys that form the chord, ordered from the first press to the last.
+     * @param submit_key_event Callback that sends a key transition to the backend.
+     * @return The first input error or success after releasing the chord.
+     */
     template<std::size_t Count, class SubmitKeyEvent>
-    OperationStatus submit_keyboard_events(const std::array<KeyboardEvent, Count> &events, SubmitKeyEvent &submit_key_event) {
-      for (const auto &event : events) {
-        if (const auto status = submit_key_event(event); !status.ok()) {
-          return status;
+    OperationStatus submit_text_chord(const std::array<KeyboardKeyCode, Count> &keys, SubmitKeyEvent &submit_key_event) {
+      auto status = OperationStatus::success();
+      std::size_t attempted = 0;
+      for (const auto key : keys) {
+        ++attempted;
+        status = submit_key_event({.key_code = key, .pressed = true});
+        if (!status.ok()) {
+          break;
         }
       }
-      return OperationStatus::success();
+
+      while (attempted != 0) {
+        const KeyboardEvent release {.key_code = keys[--attempted], .pressed = false};
+        if (auto released = submit_key_event(release); !released.ok()) {
+          // The event may have reached the device before the backend reported a failure.
+          static_cast<void>(submit_key_event(release));
+          if (status.ok()) {
+            status = std::move(released);
+          }
+        }
+      }
+      return status;
     }
 
-    template<class SubmitKeyEvent>
-    OperationStatus type_text_with_unicode_hex(std::string_view text, SubmitKeyEvent submit_key_event) {
-      static constexpr std::array<KeyboardEvent, 6> unicode_hex_prefix {{
-        {.key_code = 0xA2, .pressed = true},
-        {.key_code = 0xA0, .pressed = true},
-        {.key_code = 0x55, .pressed = true},
-        {.key_code = 0x55, .pressed = false},
-        {.key_code = 0xA0, .pressed = false},
-        {.key_code = 0xA2, .pressed = false},
-      }};
-      static constexpr std::array<KeyboardEvent, 2> unicode_hex_suffix {{
-        {.key_code = 0x0D, .pressed = true},
-        {.key_code = 0x0D, .pressed = false},
-      }};
+    constexpr auto no_native_text = [](std::uint32_t) -> std::optional<OperationStatus> {
+      return std::nullopt;
+    };
+
+    /**
+     * @brief Type UTF-8 text, using Unicode hex entry for unmapped code points.
+     * @param text UTF-8 text to type.
+     * @param submit_key_event Callback for Unicode hex entry key transitions.
+     * @param type_native Callback returning a status when a native keystroke exists.
+     * @return The first input error or success.
+     */
+    template<class SubmitKeyEvent, class TypeNative = decltype(no_native_text)>
+    OperationStatus type_linux_text(std::string_view text, SubmitKeyEvent submit_key_event, TypeNative type_native = no_native_text) {
+      static constexpr std::array<KeyboardKeyCode, 3> unicode_hex_prefix {0xA2, 0xA0, 0x55};
+      static constexpr std::array<KeyboardKeyCode, 1> unicode_hex_suffix {0x0D};
 
       for (const auto codepoint : decode_utf8(text)) {
+        if (const auto status = type_native(codepoint); status.has_value()) {
+          if (!status->ok()) {
+            return *status;
+          }
+          continue;
+        }
+
         const auto hex = uppercase_hex(codepoint);
 
-        if (const auto status = submit_keyboard_events(unicode_hex_prefix, submit_key_event); !status.ok()) {
+        if (const auto status = submit_text_chord(unicode_hex_prefix, submit_key_event); !status.ok()) {
           return status;
         }
 
         for (const auto digit : hex) {
-          const auto key_code = hex_digit_key_code(digit);
-          const std::array<KeyboardEvent, 2> digit_events {{
-            {.key_code = key_code, .pressed = true},
-            {.key_code = key_code, .pressed = false},
-          }};
-          if (const auto status = submit_keyboard_events(digit_events, submit_key_event); !status.ok()) {
+          if (const auto status = submit_text_chord(std::array {hex_digit_key_code(digit)}, submit_key_event); !status.ok()) {
             return status;
           }
         }
 
-        if (const auto status = submit_keyboard_events(unicode_hex_suffix, submit_key_event); !status.ok()) {
+        if (const auto status = submit_text_chord(unicode_hex_suffix, submit_key_event); !status.ok()) {
           return status;
         }
       }
 
       return OperationStatus::success();
     }
+
+#if defined(LIBVIRTUALHID_HAVE_XTEST)
+    constexpr auto x11_evdev_keycode_offset = 8;
+
+    /**
+     * @brief Snapshot of printable ASCII keystrokes in the active X11 keyboard group.
+     */
+    class X11TextKeymap {
+    public:
+      /**
+       * @brief Read the active group and resolve printable ASCII with and without Shift.
+       * @param display Target X11 display, if available.
+       * @param for_evdev Require an evdev keycode map for uinput injection.
+       */
+      explicit X11TextKeymap(Display *display, bool for_evdev = false) {
+        XkbStateRec state {};
+        if (display == nullptr || XkbGetState(display, XkbUseCoreKbd, &state) != Success) {
+          return;
+        }
+
+        // Caps Lock and Num Lock affect translation. Other active modifiers can
+        // turn keystrokes into shortcuts or interfere with the Shift transitions.
+        const auto lock_modifiers = LockMask | XkbKeysymToModifiers(display, XK_Num_Lock);
+        if ((state.mods & ~lock_modifiers) != 0) {
+          return;
+        }
+
+        const auto free_keymap = [](XkbDescPtr map) {
+          XkbFreeKeyboard(map, XkbAllComponentsMask, True);
+        };
+        const std::unique_ptr<XkbDescRec, decltype(free_keymap)> keymap {
+          XkbGetMap(display, XkbAllClientInfoMask, XkbUseCoreKbd),
+          free_keymap
+        };
+        if (!keymap || !keymap->map || !keymap->map->modmap || (for_evdev && !uses_evdev_keycodes(display, *keymap))) {
+          return;
+        }
+
+        const auto mods = XkbBuildCoreState(state.mods, state.group);
+        for (int code = keymap->min_key_code; code <= keymap->max_key_code; ++code) {
+          if (for_evdev && code <= x11_evdev_keycode_offset) {
+            continue;
+          }
+          const auto keycode = static_cast<KeyCode>(code);
+          KeySym symbol = NoSymbol;
+          if (!XkbTranslateKeyCode(keymap.get(), keycode, mods, nullptr, &symbol)) {
+            continue;
+          }
+          const auto modifier = keymap->map->modmap[code];
+          if (modifier == ShiftMask && symbol == XK_Shift_L && (!for_evdev || code == KEY_LEFTSHIFT + x11_evdev_keycode_offset)) {
+            shift_key_ = keycode;
+          }
+          if (modifier != 0) {
+            continue;
+          }
+          add_key(symbol, keycode, false);
+          if (XkbTranslateKeyCode(keymap.get(), keycode, mods | ShiftMask, nullptr, &symbol)) {
+            add_key(symbol, keycode, true);
+          }
+        }
+      }
+
+      /**
+       * @brief Type one printable ASCII code point using the resolved keystroke.
+       * @param codepoint Unicode code point to type.
+       * @param submit Callback accepting an X11 keycode and press state.
+       * @return The input status, or no value if the code point needs fallback.
+       */
+      template<class Submit>
+      std::optional<OperationStatus> type(std::uint32_t codepoint, Submit submit) const {
+        if (codepoint < XK_space || codepoint > XK_asciitilde) {
+          return std::nullopt;
+        }
+        const auto [keycode, shifted] = keys_[codepoint - XK_space];
+        if (!keycode || (shifted && !shift_key_)) {
+          return std::nullopt;
+        }
+        if (shifted) {
+          if (auto status = submit(shift_key_, true); !status.ok()) {
+            static_cast<void>(submit(shift_key_, false));
+            return status;
+          }
+        }
+        auto status = submit(keycode, true);
+        auto release = submit(keycode, false);
+        if (status.ok()) {
+          status = std::move(release);
+        }
+        if (shifted) {
+          release = submit(shift_key_, false);
+          if (status.ok()) {
+            status = std::move(release);
+          }
+        }
+        return status;
+      }
+
+    private:
+      static bool uses_evdev_keycodes(Display *display, XkbDescRec &keymap) {
+        if (XkbGetNames(display, XkbKeycodesNameMask, &keymap) != Success || !keymap.names || keymap.names->keycodes == None) {
+          return false;
+        }
+        const std::unique_ptr<char, decltype(&XFree)> name {XGetAtomName(display, keymap.names->keycodes), XFree};
+        return name && (std::string_view {name.get()} == "evdev" || std::string_view {name.get()}.starts_with("evdev+"));
+      }
+
+      void add_key(KeySym symbol, KeyCode keycode, bool shifted) {
+        if (symbol >= XK_space && symbol <= XK_asciitilde) {
+          auto &key = keys_[symbol - XK_space];
+          if (!key.first || (key.second && !shifted)) {
+            key = {keycode, shifted};
+          }
+        }
+      }
+
+      std::array<std::pair<KeyCode, bool>, XK_asciitilde - XK_space + 1> keys_ {};
+      KeyCode shift_key_ = 0;
+    };
+#endif
 
     [[maybe_unused]] int legacy_scroll_steps(std::int32_t distance) {
       if (distance == 0) {
@@ -1643,10 +1788,25 @@ namespace lvh::detail {
         return emit_keyboard_event(event);
       }
 
+      /** @brief Type printable ASCII through the active evdev X11 keymap when available. */
       OperationStatus type_text(const KeyboardTextEvent &event) override {
-        return type_text_with_unicode_hex(event.text, [this](const KeyboardEvent &key_event) {
+        const auto submit_key = [this](const KeyboardEvent &key_event) {
           return submit(key_event);
-        });
+        };
+#if defined(LIBVIRTUALHID_HAVE_XTEST)
+        // A Wayland session can have an Xwayland DISPLAY with a different map.
+        const auto *session_type = std::getenv("XDG_SESSION_TYPE");
+        if (is_open() && !event.text.empty() && session_type && std::string_view {session_type} == "x11") {
+          const std::unique_ptr<Display, decltype(&XCloseDisplay)> display {XOpenDisplay(nullptr), XCloseDisplay};
+          const X11TextKeymap keymap {display.get(), true};
+          return type_linux_text(event.text, submit_key, [this, &keymap](std::uint32_t codepoint) {
+            return keymap.type(codepoint, [this](KeyCode keycode, bool pressed) {
+              return emit_linux_key(static_cast<std::uint16_t>(keycode - x11_evdev_keycode_offset), pressed);
+            });
+          });
+        }
+#endif
+        return type_linux_text(event.text, submit_key);
       }
 
       OperationStatus close() override {
@@ -1664,7 +1824,11 @@ namespace lvh::detail {
           return OperationStatus::failure(ErrorCode::invalid_argument, "keyboard key code is not supported by the Linux backend");
         }
 
-        if (const auto status = emit_event(EV_KEY, static_cast<std::uint16_t>(linux_key), event.pressed ? 1 : 0); !status.ok()) {
+        return emit_linux_key(static_cast<std::uint16_t>(linux_key), event.pressed);
+      }
+
+      OperationStatus emit_linux_key(std::uint16_t linux_key, bool pressed) {
+        if (const auto status = emit_event(EV_KEY, linux_key, pressed ? 1 : 0); !status.ok()) {
           return status;
         }
         return sync();
@@ -2536,15 +2700,23 @@ namespace lvh::detail {
           return OperationStatus::failure(ErrorCode::invalid_argument, "keyboard key code has no X11 keycode");
         }
 
-        XTestFakeKeyEvent(display_, keycode, event.pressed ? True : False, CurrentTime);
-        XFlush(display_);
-        return OperationStatus::success();
+        return emit_x11_key(keycode, event.pressed);
       }
 
+      /** @brief Type printable ASCII through the active X11 keymap, with Unicode hex fallback. */
       OperationStatus type_text(const KeyboardTextEvent &event) override {
-        return type_text_with_unicode_hex(event.text, [this](const KeyboardEvent &key_event) {
-          return submit(key_event);
-        });
+        const X11TextKeymap keymap {event.text.empty() ? nullptr : display_};
+        return type_linux_text(
+          event.text,
+          [this](const KeyboardEvent &key_event) {
+            return submit(key_event);
+          },
+          [this, &keymap](std::uint32_t codepoint) {
+            return keymap.type(codepoint, [this](KeyCode keycode, bool pressed) {
+              return emit_x11_key(keycode, pressed);
+            });
+          }
+        );
       }
 
       OperationStatus close() override {
@@ -2556,6 +2728,14 @@ namespace lvh::detail {
       }
 
     private:
+      OperationStatus emit_x11_key(KeyCode keycode, bool pressed) {
+        if (!XTestFakeKeyEvent(display_, keycode, pressed ? True : False, CurrentTime)) {
+          return OperationStatus::failure(ErrorCode::backend_failure, "failed to send XTest keyboard event");
+        }
+        XFlush(display_);
+        return OperationStatus::success();
+      }
+
       Display *display_ = nullptr;
     };
 
