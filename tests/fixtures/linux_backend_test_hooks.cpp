@@ -155,6 +155,7 @@ namespace lvh::detail::test {
   #if defined(LIBVIRTUALHID_HAVE_XTEST)
       bool xkb_available = false;
       unsigned char xkb_group = 0;
+      std::size_t fail_xtest_transition = 0;
       std::vector<std::pair<unsigned int, bool>> xtest_key_events;
   #endif
       bool override_libevdev = false;
@@ -356,6 +357,17 @@ Bool lvh_linux_test_xtest_query_extension(Display *, int *, int *, int *, int *)
 }
 
 KeyCode lvh_linux_test_x_keysym_to_keycode(Display *, KeySym keysym) {
+  if (const auto *syscalls = lvh::detail::test::active_test_syscalls(); syscalls && syscalls->xkb_available) {
+    switch (keysym) {
+      case XK_Control_L:
+        return 37;
+      case XK_Shift_L:
+        return 50;
+      case XK_U:
+      case XK_u:
+        return 30;
+    }
+  }
   if (lvh::detail::test::active_test_syscalls() != nullptr && lvh::detail::test::active_test_syscalls()->override_x_keycode) {
     const auto call_count = ++lvh::detail::test::active_test_syscalls()->x_keycode_call_count;
     if (lvh::detail::test::active_test_syscalls()->fail_x_keycode_call == call_count) {
@@ -427,6 +439,9 @@ int lvh_linux_test_display_height(Display *, int) {
 int lvh_linux_test_xtest_fake_key_event(Display *, unsigned int keycode, Bool pressed, unsigned long) {
   if (auto *syscalls = lvh::detail::test::active_test_syscalls(); syscalls && syscalls->xkb_available) {
     syscalls->xtest_key_events.emplace_back(keycode, pressed != False);
+    if (syscalls->xtest_key_events.size() == syscalls->fail_xtest_transition) {
+      return 0;
+    }
   }
   return 1;
 }
@@ -3066,22 +3081,25 @@ namespace lvh::detail::test {
   #endif
   }
 
-  std::vector<std::pair<unsigned int, bool>> linux_xtest_text_keystrokes(const std::string &text, unsigned char group) {
+  LinuxXTestTextResult linux_xtest_text_keystrokes(const std::string &text, unsigned char group, std::size_t fail_transition) {
   #if defined(LIBVIRTUALHID_HAVE_XTEST)
     LinuxTestSyscalls syscalls;
     syscalls.xkb_available = true;
     syscalls.xkb_group = group;
+    syscalls.fail_xtest_transition = fail_transition;
     ScopedLinuxTestSyscalls scoped_syscalls {syscalls};
 
     XTestKeyboard keyboard;
-    if (!keyboard.create().ok() || !keyboard.type_text({.text = text}).ok()) {
-      return {};
+    auto status = keyboard.create();
+    if (status.ok()) {
+      status = keyboard.type_text({.text = text});
     }
-    return std::move(syscalls.xtest_key_events);
+    return {std::move(status), std::move(syscalls.xtest_key_events)};
   #else
     static_cast<void>(text);
     static_cast<void>(group);
-    return {};
+    static_cast<void>(fail_transition);
+    return {OperationStatus::failure(ErrorCode::backend_unavailable, "XTest fallback is not enabled"), {}};
   #endif
   }
 
