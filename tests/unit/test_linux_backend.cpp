@@ -212,15 +212,46 @@ TEST_F(LinuxBackendTest, DecodesTextHelpers) {
 #if defined(LIBVIRTUALHID_HAVE_XTEST)
 TEST_F(LinuxBackendTest, TypesPrintableAsciiUsingTheActiveXkbGroup) {
   using Transitions = std::vector<std::pair<unsigned int, bool>>;
+  const auto us = lvh::detail::test::linux_xtest_text_keystrokes("aA@", 0);
+  EXPECT_TRUE(us.status.ok());
   EXPECT_EQ(
-    lvh::detail::test::linux_xtest_text_keystrokes("aA@", 0),
+    us.transitions,
     (Transitions {{38, true}, {38, false}, {50, true}, {38, true}, {38, false}, {50, false}, {50, true}, {11, true}, {11, false}, {50, false}})
   );
+  const auto alternate = lvh::detail::test::linux_xtest_text_keystrokes("@", 1);
+  EXPECT_TRUE(alternate.status.ok());
   EXPECT_EQ(
-    lvh::detail::test::linux_xtest_text_keystrokes("@", 1),
+    alternate.transitions,
     (Transitions {{50, true}, {24, true}, {24, false}, {50, false}})
   );
-  EXPECT_EQ(lvh::detail::test::linux_xtest_text_keystrokes("\xC3\xA9", 0).size(), 12U);
+  const auto unicode = lvh::detail::test::linux_xtest_text_keystrokes("\xC3\xA9", 0);
+  EXPECT_TRUE(unicode.status.ok());
+  EXPECT_EQ(unicode.transitions.size(), 12U);
+}
+
+TEST_F(LinuxBackendTest, ReleasesShiftAndStopsTypingWhenXTestFails) {
+  using Transitions = std::vector<std::pair<unsigned int, bool>>;
+  const auto shift_failure = lvh::detail::test::linux_xtest_text_keystrokes("@a", 0, 1);
+  EXPECT_EQ(shift_failure.status.code(), lvh::ErrorCode::backend_failure);
+  EXPECT_EQ(shift_failure.transitions, (Transitions {{50, true}, {50, false}}));
+
+  const auto key_failure = lvh::detail::test::linux_xtest_text_keystrokes("@a", 0, 2);
+  EXPECT_EQ(key_failure.status.code(), lvh::ErrorCode::backend_failure);
+  EXPECT_EQ(key_failure.transitions, (Transitions {{50, true}, {11, true}, {11, false}, {50, false}}));
+}
+
+TEST_F(LinuxBackendTest, ReleasesUnicodeFallbackKeysAfterFailedXTestTransition) {
+  using Transitions = std::vector<std::pair<unsigned int, bool>>;
+  const auto prefix_press_failure = lvh::detail::test::linux_xtest_text_keystrokes("\xC3\xA9" "a", 0, 2);
+  EXPECT_EQ(prefix_press_failure.status.code(), lvh::ErrorCode::backend_failure);
+  EXPECT_EQ(prefix_press_failure.transitions, (Transitions {{37, true}, {50, true}, {50, false}, {37, false}}));
+
+  const auto prefix_release_failure = lvh::detail::test::linux_xtest_text_keystrokes("\xC3\xA9" "a", 0, 4);
+  EXPECT_EQ(prefix_release_failure.status.code(), lvh::ErrorCode::backend_failure);
+  EXPECT_EQ(
+    prefix_release_failure.transitions,
+    (Transitions {{37, true}, {50, true}, {30, true}, {30, false}, {30, false}, {50, false}, {37, false}})
+  );
 }
 #endif
 

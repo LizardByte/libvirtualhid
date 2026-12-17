@@ -1484,12 +1484,21 @@ namespace lvh::detail::test {
   OperationStatus linux_xtest_keyboard_type_text_success();
 
   /**
+   * @brief Result and attempted transitions from typing text through XTest.
+   */
+  struct LinuxXTestTextResult {
+    OperationStatus status;  ///< Result reported by the keyboard backend.
+    std::vector<std::pair<unsigned int, bool>> transitions;  ///< X11 keycodes and their pressed states in order.
+  };
+
+  /**
    * @brief Capture the XTest keyboard transitions generated for UTF-8 text.
    * @param text Text to type.
    * @param group Active group of the fake XKB keymap.
-   * @return X11 keycodes and their pressed states, in order.
+   * @param fail_transition One-based transition to fail, or zero for success.
+   * @return Typing status and attempted transitions.
    */
-  std::vector<std::pair<unsigned int, bool>> linux_xtest_text_keystrokes(const std::string &text, unsigned char group);
+  LinuxXTestTextResult linux_xtest_text_keystrokes(const std::string &text, unsigned char group, std::size_t fail_transition = 0);
 
   /**
    * @brief Submit text through XTest while a fake keycode lookup fails.

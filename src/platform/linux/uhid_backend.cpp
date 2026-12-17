@@ -941,14 +941,35 @@ namespace lvh::detail {
       return static_cast<KeyboardKeyCode>(0x41 + (digit - 'A'));
     }
 
+    /**
+     * @brief Press a Unicode entry chord and release its attempted keys in reverse order.
+     * @param keys Keys that form the chord, ordered from the first press to the last.
+     * @param submit_key_event Callback that sends a key transition to the backend.
+     * @return The first input error or success after releasing the chord.
+     */
     template<std::size_t Count, class SubmitKeyEvent>
-    OperationStatus submit_keyboard_events(const std::array<KeyboardEvent, Count> &events, SubmitKeyEvent &submit_key_event) {
-      for (const auto &event : events) {
-        if (const auto status = submit_key_event(event); !status.ok()) {
-          return status;
+    OperationStatus submit_text_chord(const std::array<KeyboardKeyCode, Count> &keys, SubmitKeyEvent &submit_key_event) {
+      auto status = OperationStatus::success();
+      std::size_t attempted = 0;
+      for (const auto key : keys) {
+        ++attempted;
+        status = submit_key_event({.key_code = key, .pressed = true});
+        if (!status.ok()) {
+          break;
         }
       }
-      return OperationStatus::success();
+
+      while (attempted != 0) {
+        const KeyboardEvent release {.key_code = keys[--attempted], .pressed = false};
+        if (auto released = submit_key_event(release); !released.ok()) {
+          // The event may have reached the device before the backend reported a failure.
+          static_cast<void>(submit_key_event(release));
+          if (status.ok()) {
+            status = std::move(released);
+          }
+        }
+      }
+      return status;
     }
 
     constexpr auto no_native_text = [](std::uint32_t) -> std::optional<OperationStatus> {
@@ -964,18 +985,8 @@ namespace lvh::detail {
      */
     template<class SubmitKeyEvent, class TypeNative = decltype(no_native_text)>
     OperationStatus type_linux_text(std::string_view text, SubmitKeyEvent submit_key_event, TypeNative type_native = no_native_text) {
-      static constexpr std::array<KeyboardEvent, 6> unicode_hex_prefix {{
-        {.key_code = 0xA2, .pressed = true},
-        {.key_code = 0xA0, .pressed = true},
-        {.key_code = 0x55, .pressed = true},
-        {.key_code = 0x55, .pressed = false},
-        {.key_code = 0xA0, .pressed = false},
-        {.key_code = 0xA2, .pressed = false},
-      }};
-      static constexpr std::array<KeyboardEvent, 2> unicode_hex_suffix {{
-        {.key_code = 0x0D, .pressed = true},
-        {.key_code = 0x0D, .pressed = false},
-      }};
+      static constexpr std::array<KeyboardKeyCode, 3> unicode_hex_prefix {0xA2, 0xA0, 0x55};
+      static constexpr std::array<KeyboardKeyCode, 1> unicode_hex_suffix {0x0D};
 
       for (const auto codepoint : decode_utf8(text)) {
         if (const auto status = type_native(codepoint); status.has_value()) {
@@ -987,22 +998,17 @@ namespace lvh::detail {
 
         const auto hex = uppercase_hex(codepoint);
 
-        if (const auto status = submit_keyboard_events(unicode_hex_prefix, submit_key_event); !status.ok()) {
+        if (const auto status = submit_text_chord(unicode_hex_prefix, submit_key_event); !status.ok()) {
           return status;
         }
 
         for (const auto digit : hex) {
-          const auto key_code = hex_digit_key_code(digit);
-          const std::array<KeyboardEvent, 2> digit_events {{
-            {.key_code = key_code, .pressed = true},
-            {.key_code = key_code, .pressed = false},
-          }};
-          if (const auto status = submit_keyboard_events(digit_events, submit_key_event); !status.ok()) {
+          if (const auto status = submit_text_chord(std::array {hex_digit_key_code(digit)}, submit_key_event); !status.ok()) {
             return status;
           }
         }
 
-        if (const auto status = submit_keyboard_events(unicode_hex_suffix, submit_key_event); !status.ok()) {
+        if (const auto status = submit_text_chord(unicode_hex_suffix, submit_key_event); !status.ok()) {
           return status;
         }
       }
