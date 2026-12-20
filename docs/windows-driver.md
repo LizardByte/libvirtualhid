@@ -89,6 +89,34 @@ unavailable. Those fallback inputs are not Raw Input-visible virtual HID
 devices. Unicode text and absolute mouse positioning always use the Win32
 path.
 
+## Temporarily disable the Windows driver
+
+End active streams and close applications that use libvirtualhid first.
+Stopping the broker disconnects **all** virtual controllers, keyboards and
+mice. Keep a local keyboard and mouse available.
+
+In Windows PowerShell as administrator, run the helper from the installed
+MSI. For the default installation, use
+
+```powershell
+& "$env:ProgramFiles\libvirtualhid\scripts\windows\set-driver-state.ps1" -State Disabled
+```
+
+This stops the broker and asks Windows to disable the libvirtualhid control
+device. The package stays installed. The broker keeps its automatic startup
+setting, so it can start again after a reboot. To resume, run
+
+```powershell
+& "$env:ProgramFiles\libvirtualhid\scripts\windows\set-driver-state.ps1" -State Enabled
+```
+
+Reconnect your applications to recreate their devices. Add `-WhatIf` to
+preview either command. If Windows requires a restart, restart the PC and
+repeat the command. Re-enable the driver before upgrading the package.
+
+Disabling the device does not guarantee compatibility with a game that
+restricts installed drivers.
+
 ## Check an installation
 
 The broker service should be running, and a gamepad created by
