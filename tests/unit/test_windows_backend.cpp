@@ -31,6 +31,7 @@
 // standard includes
 #include <algorithm>
 #include <array>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -455,6 +456,23 @@ TEST_F(WindowsBackendTest, PreservesConsumerKeysWhenHidKeyboardFallsBackToSendIn
   }
 }
 
+TEST_F(WindowsBackendTest, ReleasesEachUnicodeUnitBeforeTypingTheNext) {
+  // "add" followed by U+1F600 exercises adjacent repeats and a UTF-16 surrogate pair.
+  constexpr std::array<std::uint8_t, 7> utf8 {'a', 'd', 'd', 0xF0, 0x9F, 0x98, 0x80};
+  constexpr std::array<std::uint16_t, 5> units {'a', 'd', 'd', 0xD83D, 0xDE00};
+  std::vector<lvh::detail::test::WindowsSendInputRecord> inputs;
+  expect_ok(lvh::detail::test::windows_backend_type_text({.text = std::string(utf8.begin(), utf8.end())}, inputs));
+
+  ASSERT_EQ(inputs.size(), 2U * units.size());
+  for (std::size_t i = 0; i < inputs.size(); ++i) {
+    SCOPED_TRACE(i);
+    EXPECT_EQ(inputs[i].type, INPUT_KEYBOARD);
+    EXPECT_EQ(inputs[i].virtual_key, 0U);
+    EXPECT_EQ(inputs[i].scan_code, units[i / 2U]);
+    EXPECT_EQ(inputs[i].key_flags, KEYEVENTF_UNICODE | (i % 2U == 0U ? 0U : KEYEVENTF_KEYUP));
+  }
+}
+
 TEST_F(WindowsBackendTest, SendInputDevicesTranslateKeyboardMouseFailuresAndUnsupportedProfiles) {
   const auto result = lvh::detail::test::windows_backend_send_input_devices();
 
@@ -541,10 +559,10 @@ TEST_F(WindowsBackendTest, SendInputDevicesTranslateKeyboardMouseFailuresAndUnsu
   EXPECT_EQ(result.sent_inputs[1].key_flags, KEYEVENTF_KEYUP);
   EXPECT_EQ(result.sent_inputs[2].scan_code, static_cast<std::uint16_t>(L'A'));
   EXPECT_EQ(result.sent_inputs[2].key_flags, KEYEVENTF_UNICODE);
-  EXPECT_EQ(result.sent_inputs[3].scan_code, static_cast<std::uint16_t>(L'z'));
-  EXPECT_EQ(result.sent_inputs[3].key_flags, KEYEVENTF_UNICODE);
-  EXPECT_EQ(result.sent_inputs[4].scan_code, static_cast<std::uint16_t>(L'A'));
-  EXPECT_EQ(result.sent_inputs[4].key_flags, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP);
+  EXPECT_EQ(result.sent_inputs[3].scan_code, static_cast<std::uint16_t>(L'A'));
+  EXPECT_EQ(result.sent_inputs[3].key_flags, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP);
+  EXPECT_EQ(result.sent_inputs[4].scan_code, static_cast<std::uint16_t>(L'z'));
+  EXPECT_EQ(result.sent_inputs[4].key_flags, KEYEVENTF_UNICODE);
   EXPECT_EQ(result.sent_inputs[5].scan_code, static_cast<std::uint16_t>(L'z'));
   EXPECT_EQ(result.sent_inputs[5].key_flags, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP);
   EXPECT_EQ(result.sent_inputs[6].virtual_key, 0x42U);

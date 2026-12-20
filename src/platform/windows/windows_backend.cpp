@@ -1701,6 +1701,15 @@ namespace lvh::detail {
         return send_input(input, "submit Windows keyboard input");
       }
 
+      /**
+       * @brief Send one press and release per UTF-16 code unit in a single input batch.
+       *
+       * Releasing each unit before the next prevents Windows from combining adjacent
+       * identical key presses into a single key-down with a repeat count.
+       *
+       * @param event UTF-8 text to type.
+       * @return Success or an error if the keyboard is closed, conversion fails or input cannot be sent.
+       */
       OperationStatus type_text(const KeyboardTextEvent &event) override {
         using enum ErrorCode;
 
@@ -1744,12 +1753,7 @@ namespace lvh::detail {
           input.ki.wScan = character;
           input.ki.dwFlags = KEYEVENTF_UNICODE;
           inputs.push_back(input);
-        }
-        for (const auto character : wide_text) {
-          INPUT input {};
-          input.type = INPUT_KEYBOARD;
-          input.ki.wScan = character;
-          input.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
+          input.ki.dwFlags |= KEYEVENTF_KEYUP;
           inputs.push_back(input);
         }
 

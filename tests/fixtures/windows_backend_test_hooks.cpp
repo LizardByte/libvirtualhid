@@ -1161,6 +1161,15 @@ namespace lvh::detail {
       return result;
     }
 
+    OperationStatus windows_backend_type_text(const KeyboardTextEvent &event, std::vector<WindowsSendInputRecord> &inputs) {
+      FakeSendInputState state;
+      ScopedFakeSendInput capture {state};
+      WindowsKeyboard keyboard;
+      auto status = keyboard.type_text(event);
+      inputs = std::move(state.sent_inputs);
+      return status;
+    }
+
     WindowsBackendSendInputResult windows_backend_send_input_devices() {
       using enum MouseEventKind;
 
