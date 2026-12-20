@@ -31,6 +31,7 @@
 // standard includes
 #include <algorithm>
 #include <array>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -456,11 +457,12 @@ TEST_F(WindowsBackendTest, PreservesConsumerKeysWhenHidKeyboardFallsBackToSendIn
 }
 
 TEST_F(WindowsBackendTest, ReleasesEachUnicodeUnitBeforeTypingTheNext) {
-  std::vector<lvh::detail::test::WindowsSendInputRecord> inputs;
-  expect_ok(lvh::detail::test::windows_backend_type_text({.text = "add\xF0\x9F\x98\x80"}, inputs));
-
-  // The two d's need separate presses, as do both halves of the UTF-16 surrogate pair.
+  // "add" followed by U+1F600 exercises adjacent repeats and a UTF-16 surrogate pair.
+  constexpr std::array<std::uint8_t, 7> utf8 {'a', 'd', 'd', 0xF0, 0x9F, 0x98, 0x80};
   constexpr std::array<std::uint16_t, 5> units {'a', 'd', 'd', 0xD83D, 0xDE00};
+  std::vector<lvh::detail::test::WindowsSendInputRecord> inputs;
+  expect_ok(lvh::detail::test::windows_backend_type_text({.text = std::string(utf8.begin(), utf8.end())}, inputs));
+
   ASSERT_EQ(inputs.size(), 2U * units.size());
   for (std::size_t i = 0; i < inputs.size(); ++i) {
     SCOPED_TRACE(i);
