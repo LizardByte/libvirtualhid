@@ -290,6 +290,15 @@ namespace lvh::detail::test {
   WindowsBackendSendInputResult windows_backend_send_input_devices();
 
   /**
+   * @brief Type text through the Windows keyboard without sending input to the host.
+   *
+   * @param event UTF-8 text to type.
+   * @param[out] inputs Captured Win32 input records in submission order.
+   * @return The keyboard's text submission status.
+   */
+  OperationStatus windows_backend_type_text(const KeyboardTextEvent &event, std::vector<WindowsSendInputRecord> &inputs);
+
+  /**
    * @brief Submit keyboard events while intercepting Win32 input and HID reports.
    *
    * @param events Keyboard events to translate without delivering input to the host.
