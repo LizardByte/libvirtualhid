@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 // platform includes
@@ -207,6 +208,52 @@ TEST_F(LinuxBackendTest, DecodesTextHelpers) {
   EXPECT_EQ(lvh::detail::test::linux_hex_digit_key_code('A'), 0x41);
   EXPECT_EQ(lvh::detail::test::linux_hex_digit_key_code('F'), 0x46);
 }
+
+#if defined(LIBVIRTUALHID_HAVE_XTEST)
+TEST_F(LinuxBackendTest, TypesPrintableAsciiUsingTheActiveXkbGroup) {
+  using Transitions = std::vector<std::pair<unsigned int, bool>>;
+  const auto us = lvh::detail::test::linux_xtest_text_keystrokes("aA@", 0);
+  EXPECT_TRUE(us.status.ok());
+  EXPECT_EQ(
+    us.transitions,
+    (Transitions {{38, true}, {38, false}, {50, true}, {38, true}, {38, false}, {50, false}, {50, true}, {11, true}, {11, false}, {50, false}})
+  );
+  const auto alternate = lvh::detail::test::linux_xtest_text_keystrokes("@", 1);
+  EXPECT_TRUE(alternate.status.ok());
+  EXPECT_EQ(
+    alternate.transitions,
+    (Transitions {{50, true}, {24, true}, {24, false}, {50, false}})
+  );
+  const auto unicode = lvh::detail::test::linux_xtest_text_keystrokes("\xC3\xA9", 0);
+  EXPECT_TRUE(unicode.status.ok());
+  EXPECT_EQ(unicode.transitions.size(), 12U);
+}
+
+TEST_F(LinuxBackendTest, ReleasesShiftAndStopsTypingWhenXTestFails) {
+  using Transitions = std::vector<std::pair<unsigned int, bool>>;
+  const auto shift_failure = lvh::detail::test::linux_xtest_text_keystrokes("@a", 0, 1);
+  EXPECT_EQ(shift_failure.status.code(), lvh::ErrorCode::backend_failure);
+  EXPECT_EQ(shift_failure.transitions, (Transitions {{50, true}, {50, false}}));
+
+  const auto key_failure = lvh::detail::test::linux_xtest_text_keystrokes("@a", 0, 2);
+  EXPECT_EQ(key_failure.status.code(), lvh::ErrorCode::backend_failure);
+  EXPECT_EQ(key_failure.transitions, (Transitions {{50, true}, {11, true}, {11, false}, {50, false}}));
+}
+
+TEST_F(LinuxBackendTest, ReleasesUnicodeFallbackKeysAfterFailedXTestTransition) {
+  using Transitions = std::vector<std::pair<unsigned int, bool>>;
+  const auto prefix_press_failure = lvh::detail::test::linux_xtest_text_keystrokes("\xC3\xA9" "a", 0, 2);
+  EXPECT_EQ(prefix_press_failure.status.code(), lvh::ErrorCode::backend_failure);
+  EXPECT_EQ(prefix_press_failure.transitions, (Transitions {{37, true}, {50, true}, {50, false}, {37, false}}));
+
+  const auto prefix_release_failure = lvh::detail::test::linux_xtest_text_keystrokes("\xC3\xA9" "a", 0, 4);
+  EXPECT_EQ(prefix_release_failure.status.code(), lvh::ErrorCode::backend_failure);
+  EXPECT_EQ(
+    prefix_release_failure.transitions,
+    (Transitions {{37, true}, {50, true}, {30, true}, {30, false}, {30, false}, {50, false}, {37, false}})
+  );
+}
+#endif
 
 TEST_F(LinuxBackendTest, CoversLinuxDiscoveryAndIdentityHelpers) {
   EXPECT_EQ(lvh::detail::test::linux_dualsense_mac_address("02:03:04:05:06:07", 0x1020304), "02:03:04:05:06:07");
