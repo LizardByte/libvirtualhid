@@ -53,6 +53,7 @@
   #include <X11/extensions/XTest.h>
   #include <X11/keysym.h>
   #include <X11/XF86keysym.h>
+  #include <X11/XKBlib.h>
   #include <X11/Xlib.h>
   #include <X11/Xutil.h>
 #endif
@@ -2496,6 +2497,84 @@ namespace lvh::detail {
     }
 
     /**
+     * @brief Resolve the US virtual-key positions of the typing block on the X server.
+     *
+     * XKB key names identify positions independently of the selected layout or group.
+     * For instance, AD01 produces Q on US keyboards and A on French AZERTY keyboards.
+     *
+     * @param display Open X11 display.
+     * @return X11 keycodes indexed by virtual key, with zero for unknown positions.
+     */
+    std::array<KeyCode, 256> xtest_key_positions(Display *display) {
+      std::array<KeyCode, 256> positions {};
+      const auto release = [](XkbDescPtr keyboard) {
+        XkbFreeKeyboard(keyboard, XkbAllComponentsMask, True);
+      };
+      const std::unique_ptr<XkbDescRec, decltype(release)> keyboard {XkbGetKeyboard(display, XkbAllComponentsMask, XkbUseCoreKbd)};
+      if (!keyboard || !keyboard->names || !keyboard->names->keys) {
+        return positions;
+      }
+
+      using Position = std::pair<std::string_view, KeyboardKeyCode>;
+      static constexpr auto keys = std::to_array<Position>({
+        {"TLDE", 0xC0},
+        {"AE01", '1'},
+        {"AE02", '2'},
+        {"AE03", '3'},
+        {"AE04", '4'},
+        {"AE05", '5'},
+        {"AE06", '6'},
+        {"AE07", '7'},
+        {"AE08", '8'},
+        {"AE09", '9'},
+        {"AE10", '0'},
+        {"AE11", 0xBD},
+        {"AE12", 0xBB},
+        {"AD01", 'Q'},
+        {"AD02", 'W'},
+        {"AD03", 'E'},
+        {"AD04", 'R'},
+        {"AD05", 'T'},
+        {"AD06", 'Y'},
+        {"AD07", 'U'},
+        {"AD08", 'I'},
+        {"AD09", 'O'},
+        {"AD10", 'P'},
+        {"AD11", 0xDB},
+        {"AD12", 0xDD},
+        {"BKSL", 0xDC},
+        {"AC01", 'A'},
+        {"AC02", 'S'},
+        {"AC03", 'D'},
+        {"AC04", 'F'},
+        {"AC05", 'G'},
+        {"AC06", 'H'},
+        {"AC07", 'J'},
+        {"AC08", 'K'},
+        {"AC09", 'L'},
+        {"AC10", 0xBA},
+        {"AC11", 0xDE},
+        {"AB01", 'Z'},
+        {"AB02", 'X'},
+        {"AB03", 'C'},
+        {"AB04", 'V'},
+        {"AB05", 'B'},
+        {"AB06", 'N'},
+        {"AB07", 'M'},
+        {"AB08", 0xBC},
+        {"AB09", 0xBE},
+        {"AB10", 0xBF},
+      });
+      for (int code = keyboard->min_key_code; code <= keyboard->max_key_code; ++code) {
+        const std::string_view name {keyboard->names->keys[code].name, XkbKeyNameLength};
+        if (const auto key = std::ranges::find(keys, name, &Position::first); key != keys.end()) {
+          positions[key->second] = static_cast<KeyCode>(code);
+        }
+      }
+      return positions;
+    }
+
+    /**
      * @brief Backend keyboard backed by X11 XTest fallback events.
      */
     class XTestKeyboard final: public BackendKeyboard {
@@ -2515,35 +2594,18 @@ namespace lvh::detail {
           return OperationStatus::failure(ErrorCode::backend_unavailable, "XTest extension is not available");
         }
 
+        positions_ = xtest_key_positions(display_);
         return OperationStatus::success();
       }
 
       OperationStatus submit(const KeyboardEvent &event) override {
-        if (display_ == nullptr) {
-          return OperationStatus::failure(ErrorCode::device_closed, "XTest keyboard is closed");
-        }
-
-        const auto keysym = key_code_to_keysym(event.key_code);
-        if (keysym == NoSymbol) {
-          return OperationStatus::failure(ErrorCode::invalid_argument, "keyboard key code is not supported by XTest fallback");
-        }
-
-        auto keycode = XKeysymToKeycode(display_, keysym);
-        if (keycode == 0 && event.key_code == 0x5D) {
-          keycode = XKeysymToKeycode(display_, XK_Multi_key);
-        }
-        if (keycode == 0) {
-          return OperationStatus::failure(ErrorCode::invalid_argument, "keyboard key code has no X11 keycode");
-        }
-
-        XTestFakeKeyEvent(display_, keycode, event.pressed ? True : False, CurrentTime);
-        XFlush(display_);
-        return OperationStatus::success();
+        return send_key(event, event.key_code < positions_.size() ? positions_[event.key_code] : 0);
       }
 
       OperationStatus type_text(const KeyboardTextEvent &event) override {
         return type_text_with_unicode_hex(event.text, [this](const KeyboardEvent &key_event) {
-          return submit(key_event);
+          // Unicode entry needs the symbols U and the hex digits on the active layout.
+          return send_key(key_event, 0);
         });
       }
 
@@ -2556,6 +2618,38 @@ namespace lvh::detail {
       }
 
     private:
+      /**
+       * @brief Send a key transition, resolving a symbol when the position is unknown.
+       *
+       * @param event Key transition to send.
+       * @param keycode Physical X11 keycode or zero for symbol lookup.
+       * @return Submission status.
+       */
+      OperationStatus send_key(const KeyboardEvent &event, KeyCode keycode) {
+        if (display_ == nullptr) {
+          return OperationStatus::failure(ErrorCode::device_closed, "XTest keyboard is closed");
+        }
+
+        if (keycode == 0) {
+          const auto keysym = key_code_to_keysym(event.key_code);
+          if (keysym == NoSymbol) {
+            return OperationStatus::failure(ErrorCode::invalid_argument, "keyboard key code is not supported by XTest fallback");
+          }
+          keycode = XKeysymToKeycode(display_, keysym);
+          if (keycode == 0 && event.key_code == 0x5D) {
+            keycode = XKeysymToKeycode(display_, XK_Multi_key);
+          }
+        }
+        if (keycode == 0) {
+          return OperationStatus::failure(ErrorCode::invalid_argument, "keyboard key code has no X11 keycode");
+        }
+
+        XTestFakeKeyEvent(display_, keycode, event.pressed ? True : False, CurrentTime);
+        XFlush(display_);
+        return OperationStatus::success();
+      }
+
+      std::array<KeyCode, 256> positions_ {};  ///< Physical XKB positions for this connection.
       Display *display_ = nullptr;
     };
 

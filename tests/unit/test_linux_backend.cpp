@@ -1509,6 +1509,16 @@ TEST_F(LinuxBackendTest, FakeUinputConstructionCoversCapabilitiesAndFailureBranc
   );
 }
 
+#if defined(LIBVIRTUALHID_HAVE_XTEST)
+TEST_F(LinuxBackendTest, XTestPreservesPhysicalPositionsButTypesTextBySymbol) {
+  // Q, U, 1 and semicolon have physical names. A and Copy need the keysym fallback.
+  std::vector<unsigned int> expected {91, 91, 92, 92, 93, 93, 94, 94, 1, 1, 1, 1};
+  // Ctrl+Shift+U, 4, 1, Enter for U+0041 must still resolve U and 1 by symbol.
+  expected.insert(expected.end(), 12, 1);
+  EXPECT_EQ(lvh::detail::test::linux_xtest_layout_keycodes(), expected);
+}
+#endif
+
 TEST_F(LinuxBackendTest, XTestFallbackCoversKeyboardAndMousePaths) {
   const auto keyboard_status = lvh::detail::test::linux_xtest_keyboard_submit_success();
   EXPECT_TRUE(keyboard_status.ok() || keyboard_status.code() == lvh::ErrorCode::backend_unavailable);

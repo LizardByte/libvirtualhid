@@ -48,6 +48,7 @@
   #if defined(LIBVIRTUALHID_HAVE_XTEST)
     #include <X11/extensions/XTest.h>
     #include <X11/keysym.h>
+    #include <X11/XKBlib.h>
     #include <X11/Xlib.h>
     #include <X11/Xutil.h>
   #endif
@@ -151,6 +152,8 @@ namespace lvh::detail::test {
       bool override_x_keycode = false;
       std::atomic_int x_keycode_call_count = 0;
       int fail_x_keycode_call = -1;
+      bool provide_xkb_names = false;
+      std::vector<unsigned int> xtest_keycodes;
       bool override_libevdev = false;
       bool libevdev_new_returns_null = false;
       bool fail_libevdev_event_type = false;
@@ -359,6 +362,33 @@ KeyCode lvh_linux_test_x_keysym_to_keycode(Display *, KeySym keysym) {
   return keysym == NoSymbol ? 0 : 1;
 }
 
+/**
+ * @brief Supply a partial XKB map when requested by a keyboard test.
+ * @return A keyboard owned by the XTest backend or nullptr when XKB is unavailable.
+ */
+XkbDescPtr lvh_linux_test_xkb_get_keyboard(Display *, unsigned int, unsigned int) {
+  if (const auto *syscalls = lvh::detail::test::active_test_syscalls(); !syscalls || !syscalls->provide_xkb_names) {
+    return nullptr;
+  }
+  auto *keyboard = XkbAllocKeyboard();
+  if (!keyboard) {
+    return nullptr;
+  }
+  keyboard->min_key_code = 8;
+  keyboard->max_key_code = 255;
+  if (XkbAllocNames(keyboard, XkbKeyNamesMask, 0, 0) != Success) {
+    XkbFreeKeyboard(keyboard, XkbAllComponentsMask, True);
+    return nullptr;
+  }
+  // Deliberately differ from evdev numbering and the keysym lookup's fixed code of 1.
+  auto *keys = keyboard->names->keys;
+  keys[91] = {{'A', 'D', '0', '1'}};
+  keys[92] = {{'A', 'D', '0', '7'}};
+  keys[93] = {{'A', 'E', '0', '1'}};
+  keys[94] = {{'A', 'C', '1', '0'}};
+  return keyboard;
+}
+
 int lvh_linux_test_x_flush(Display *) {
   return 0;
 }
@@ -375,7 +405,10 @@ int lvh_linux_test_display_height(Display *, int) {
   return 1080;
 }
 
-int lvh_linux_test_xtest_fake_key_event(Display *, unsigned int, Bool, unsigned long) {
+int lvh_linux_test_xtest_fake_key_event(Display *, unsigned int keycode, Bool, unsigned long) {
+  if (auto *syscalls = lvh::detail::test::active_test_syscalls()) {
+    syscalls->xtest_keycodes.push_back(keycode);
+  }
   return 1;
 }
 
@@ -592,6 +625,7 @@ extern "C" void lvh_linux_test_libevdev_uinput_destroy(libevdev_uinput *raw_uinp
     #define XCloseDisplay lvh_linux_test_x_close_display
     #define XFlush lvh_linux_test_x_flush
     #define XKeysymToKeycode lvh_linux_test_x_keysym_to_keycode
+    #define XkbGetKeyboard lvh_linux_test_xkb_get_keyboard
     #define XOpenDisplay lvh_linux_test_x_open_display
     #define XTestFakeButtonEvent lvh_linux_test_xtest_fake_button_event
     #define XTestFakeKeyEvent lvh_linux_test_xtest_fake_key_event
@@ -612,6 +646,7 @@ extern "C" void lvh_linux_test_libevdev_uinput_destroy(libevdev_uinput *raw_uinp
     #undef XTestFakeButtonEvent
     #undef XOpenDisplay
     #undef XKeysymToKeycode
+    #undef XkbGetKeyboard
     #undef XFlush
     #undef XCloseDisplay
     #undef DisplayWidth
@@ -2948,6 +2983,27 @@ namespace lvh::detail::test {
   #else
     return OperationStatus::failure(ErrorCode::backend_unavailable, "XTest fallback is not enabled");
   #endif
+  }
+
+  std::vector<unsigned int> linux_xtest_layout_keycodes() {
+  #if defined(LIBVIRTUALHID_HAVE_XTEST)
+    LinuxTestSyscalls syscalls;
+    syscalls.provide_xkb_names = true;
+    ScopedLinuxTestSyscalls scoped_syscalls {syscalls};
+    XTestKeyboard keyboard;
+    if (!keyboard.create().ok()) {
+      return {};
+    }
+    for (const auto code : std::array<KeyboardKeyCode, 6> {0x51, 0x55, 0x31, 0xBA, 0x41, keyboard_key_codes::copy}) {
+      if (!keyboard.submit({.key_code = code, .pressed = true}).ok() || !keyboard.submit({.key_code = code, .pressed = false}).ok()) {
+        return {};
+      }
+    }
+    if (keyboard.type_text({.text = "A"}).ok()) {
+      return syscalls.xtest_keycodes;
+    }
+  #endif
+    return {};
   }
 
   OperationStatus linux_xtest_keyboard_submit_compose_fallback() {
