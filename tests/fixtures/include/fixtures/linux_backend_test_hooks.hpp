@@ -1455,6 +1455,13 @@ namespace lvh::detail::test {
   OperationStatus linux_xtest_keyboard_submit_success();
 
   /**
+   * @brief Record XTest keycodes for physical keys and Unicode text on a nonstandard XKB map.
+   *
+   * @return Emitted press and release codes, or an empty list on failure.
+   */
+  std::vector<unsigned int> linux_xtest_layout_keycodes();
+
+  /**
    * @brief Submit the Menu key when XTest can resolve only its Compose keysym.
    *
    * @return Submit status.

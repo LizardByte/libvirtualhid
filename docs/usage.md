@@ -83,6 +83,20 @@ and debug-level mouse coordinate diagnostics. It runs synchronously on the
 calling thread. If a consumer callback throws, libvirtualhid disables it for
 subsequent messages so it cannot interrupt input delivery.
 
+## Keyboard layouts on X11
+
+When the host cannot create a `uinput` keyboard, the XTest fallback uses XKB
+key names to send letter, number row and punctuation keys by position. Pass
+the virtual key for the US position to `Keyboard::submit` and let the host
+layout choose the character. For example, `0x51` produces **Q** on US QWERTY
+and **A** on French AZERTY. If a position is unavailable, XTest looks up the
+key by symbol.
+
+For UTF-8 text, use `Keyboard::type_text` only if the application accepts
+Ctrl+Shift+U input and the X11 keymap provides the Latin letter `u` and the
+required hexadecimal digits. If XTest cannot find `u`, the call can fail
+and leave Ctrl and Shift pressed.
+
 ## Absolute Mouse Viewports
 
 Absolute mouse coordinates can target one monitor inside a larger virtual
