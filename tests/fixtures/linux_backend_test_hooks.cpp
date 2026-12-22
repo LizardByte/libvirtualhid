@@ -1940,6 +1940,18 @@ namespace lvh::detail::test {
         input[1] == 0x05U;
     }
 
+    if (result.submit_status.ok() && advertises_battery && state.battery) {
+      // The initial 50% and 55% both encode as level 1. At 56% the level changes to 2.
+      for (const auto percentage : std::array<std::uint8_t, 4> {50, 55, 56, 56}) {
+        state.buttons.set(GamepadButton::a, !state.buttons.test(GamepadButton::a));
+        state.battery->percentage = percentage;
+        result.submit_status = gamepad.submit(state, reports::pack_input_report(profile, state));
+        if (!result.submit_status.ok()) {
+          break;
+        }
+      }
+    }
+
     constexpr std::array<std::uint8_t, xbox_bluetooth_rumble_report_size> motor_report {
       xbox_bluetooth::xbox_bluetooth_rumble_report_id,
       0x0F,
@@ -1965,8 +1977,14 @@ namespace lvh::detail::test {
     result.output.callback_count = callback_count.load();
 
     result.close_status = gamepad.close();
-    if (read_uhid_event_type(descriptors[1], UHID_DESTROY, event)) {
-      result.saw_destroy = true;
+    // UHID_DESTROY bounds the sequence without a timeout to infer a missing report.
+    while (read_uhid_event(descriptors[1], event)) {
+      if (event.type != UHID_INPUT2) {
+        result.saw_destroy = event.type == UHID_DESTROY;
+        break;
+      }
+      const auto input = std::span {event.u.input2.data, event.u.input2.size};
+      result.xbox.follow_up_reports.emplace_back(input.begin(), input.end());
     }
 
     static_cast<void>(::close(descriptors[1]));

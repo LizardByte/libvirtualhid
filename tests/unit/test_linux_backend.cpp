@@ -1018,6 +1018,16 @@ TEST_F(LinuxBackendTest, XboxOneAndSeriesPreferBluetoothUhidWithUinputFallback) 
     EXPECT_TRUE(result.xbox.saw_bluetooth_identity);
     EXPECT_TRUE(result.xbox.saw_input);
     EXPECT_TRUE(result.xbox.saw_battery_input);
+
+    const auto &updates = result.xbox.follow_up_reports;
+    ASSERT_EQ(updates.size(), 5U);
+    for (const auto index : {0U, 1U, 2U, 4U}) {
+      ASSERT_EQ(updates[index].size(), 17U);
+      EXPECT_EQ(updates[index][0], 0x01U);
+      EXPECT_EQ(updates[index][14], index == 0U || index == 2U ? 0x40U : 0x41U);
+    }
+    EXPECT_EQ(updates[3], (std::vector<std::uint8_t> {0x04, 0x06}));
+
     EXPECT_TRUE(result.xbox.saw_guide);
     EXPECT_TRUE(result.xbox.saw_profile_consumer_button);
     EXPECT_TRUE(result.saw_destroy);

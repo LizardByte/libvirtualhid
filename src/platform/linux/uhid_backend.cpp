@@ -323,7 +323,13 @@ namespace lvh::detail {
       return transport_profile;
     }
 
-    std::vector<std::uint8_t> make_xbox_bluetooth_battery_report(const GamepadBattery &battery) {
+    /**
+     * @brief Encode the four battery levels exposed by the Xbox Bluetooth descriptor.
+     *
+     * @param battery Client battery reading.
+     * @return Report ID and wireless battery level.
+     */
+    std::array<std::uint8_t, xbox_bluetooth_battery_report_size> make_xbox_bluetooth_battery_report(const GamepadBattery &battery) {
       constexpr auto wireless_battery_source = std::byte {0x04};
       constexpr std::uint8_t ten_percent_battery_level = 0;
       constexpr std::uint8_t forty_percent_battery_level = 1;
@@ -340,10 +346,10 @@ namespace lvh::detail {
         level = seventy_percent_battery_level;
       }
 
-      std::vector<std::uint8_t> report(xbox_bluetooth_battery_report_size);
-      report[0] = xbox_bluetooth_battery_report_id;
-      report[1] = std::to_integer<std::uint8_t>(wireless_battery_source | static_cast<std::byte>(level));
-      return report;
+      return {
+        xbox_bluetooth_battery_report_id,
+        std::to_integer<std::uint8_t>(wireless_battery_source | static_cast<std::byte>(level)),
+      };
     }
 
 #endif
@@ -3326,6 +3332,13 @@ namespace lvh::detail {
         return OperationStatus::success();
       }
 
+      /**
+       * @brief Send every control update and only the first or changed Xbox battery report.
+       *
+       * @param state Current gamepad state, including optional battery information.
+       * @param report Packed input for the selected profile.
+       * @return Write status. Failed submissions leave the previous state intact for retry.
+       */
       OperationStatus submit(
         const GamepadState &state,
         const std::vector<std::uint8_t> &report
@@ -3340,7 +3353,11 @@ namespace lvh::detail {
                                         report;
         auto status = write_input_report(transport_report);
         if (status.ok() && supports_battery_ && state.battery && is_xbox_uhid_profile(profile_.gamepad_kind)) {
-          status = write_input_report(make_xbox_bluetooth_battery_report(*state.battery));
+          // Repeating the same HID value can trigger periodic Linux power_supply notifications.
+          const auto battery = make_xbox_bluetooth_battery_report(*state.battery);
+          if (!last_state_.battery || battery != make_xbox_bluetooth_battery_report(*last_state_.battery)) {
+            status = write_input_report(battery);
+          }
         }
         if (status.ok()) {
           last_state_ = state;
@@ -3404,7 +3421,13 @@ namespace lvh::detail {
       }
 
     private:
-      OperationStatus write_input_report(const std::vector<std::uint8_t> &report) {
+      /**
+       * @brief Write one UHID input event from a packed report.
+       *
+       * @param report Bytes to copy into the event.
+       * @return Status of the device and event write.
+       */
+      OperationStatus write_input_report(std::span<const std::uint8_t> report) {
         if (!open_) {
           return OperationStatus::failure(ErrorCode::device_closed, "UHID gamepad is closed");
         }
@@ -3576,7 +3599,7 @@ namespace lvh::detail {
         }
 
         if (const auto reply = switch_pro_protocol::make_switch_pro_reply(report); reply.has_value()) {
-          static_cast<void>(write_input_report({reply->begin(), reply->end()}));
+          static_cast<void>(write_input_report(*reply));
         }
       }
 
