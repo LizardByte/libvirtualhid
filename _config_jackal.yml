@@ -10,6 +10,7 @@ windows_license_purchase_url: https://buy.polar.sh/polar_cl_zj6Io5NVukXfZSl97ULt
 jackal:
   copyright: LizardByte
   product:
+    palette: forest
     brand_styles: /assets/css/jackal-site.css
     logo: /assets/img/navbar-avatar.png
     container: wide
@@ -24,14 +25,3 @@ jackal:
       url: https://app.lizardbyte.dev/support/
     - label: GitHub
       url: https://github.com/LizardByte/libvirtualhid
-  footer:
-    - label: Explore projects
-      url: https://app.lizardbyte.dev/
-    - label: Get support
-      url: https://app.lizardbyte.dev/support/
-    - label: Privacy
-      url: https://app.lizardbyte.dev/privacy/
-    - label: Terms
-      url: https://app.lizardbyte.dev/terms/
-    - label: Licenses
-      url: https://app.lizardbyte.dev/licenses/
