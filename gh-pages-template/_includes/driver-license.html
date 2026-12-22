@@ -1,0 +1,14 @@
+<div class="driver-license">
+  <div>
+    <p class="jackal-eyebrow">Windows only</p>
+    <h2>Virtual HID Driver license</h2>
+    <p>You need a license to create virtual gamepads with the Windows driver.
+      Choose a yearly or lifetime license at checkout. Other platforms don’t require a license.</p>
+  </div>
+  <div class="jackal-actions">
+    <a class="button button-primary" href="{{ site.windows_license_purchase_url }}">Buy a Windows license</a>
+    {% if page.url == '/' %}
+      <a class="button button-outline" href="{{ '/virtual-hid-driver/' | relative_url }}">Explore the driver</a>
+    {% endif %}
+  </div>
+</div>

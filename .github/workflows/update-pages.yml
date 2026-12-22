@@ -16,7 +16,7 @@ concurrency:
 jobs:
   jackal:
     name: Build with Jackal
-    uses: LizardByte/jackal/.github/workflows/jekyll-build.yml@138318a0865e808d02fb7e7efd28a21366d38409
+    uses: LizardByte/jackal/.github/workflows/jekyll-build.yml@c513a2375b2a348636f0b963c70b83824aa3f750
     permissions:
       contents: read
     with:
@@ -30,7 +30,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id
     needs: jackal
-    uses: LizardByte/jackal/.github/workflows/jekyll-preview-comment.yml@138318a0865e808d02fb7e7efd28a21366d38409
+    uses: LizardByte/jackal/.github/workflows/jekyll-preview-comment.yml@c513a2375b2a348636f0b963c70b83824aa3f750
     permissions:
       contents: read
       actions: read
