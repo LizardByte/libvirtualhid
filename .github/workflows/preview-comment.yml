@@ -10,7 +10,7 @@ on:
 jobs:
   comment:
     if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
-    uses: LizardByte/jackal/.github/workflows/jekyll-preview-comment.yml@e3051a7eca68ac678c366fbb6ee61346a5f2ed25
+    uses: LizardByte/jackal/.github/workflows/jekyll-preview-comment.yml@00a6a4b1f6387a88f0b035a5370c700a0b3583a6
     permissions:
       actions: read
       contents: read
