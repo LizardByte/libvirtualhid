@@ -1,0 +1,17 @@
+---
+name: Website preview comment
+permissions: {}
+
+on:
+  workflow_run:
+    workflows: ["Build GH-Pages"]
+    types: [completed]
+
+jobs:
+  comment:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    uses: LizardByte/jackal/.github/workflows/jekyll-preview-comment.yml@e3051a7eca68ac678c366fbb6ee61346a5f2ed25
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
