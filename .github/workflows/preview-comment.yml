@@ -4,8 +4,10 @@ permissions: {}
 
 on:
   workflow_run:
-    workflows: ["Build GH-Pages"]
-    types: [completed]
+    workflows:
+      - "Build GH-Pages"
+    types:
+      - completed
 
 jobs:
   comment:
