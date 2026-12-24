@@ -1,0 +1,27 @@
+---
+title: libvirtualhid
+url: https://app.lizardbyte.dev
+baseurl: /libvirtualhid
+theme: jekyll-theme-jackal
+permalink: /:year-:month-:day-:title/
+
+windows_license_purchase_url: https://buy.polar.sh/polar_cl_zj6Io5NVukXfZSl97ULtFvImfI5L1jbL2cSnc0Y72Pt
+
+jackal:
+  copyright: LizardByte
+  product:
+    palette: forest
+    brand_styles: /assets/css/jackal-site.css
+    logo: /assets/img/navbar-avatar.png
+    container: wide
+  nav:
+    - label: Library
+      url: /
+    - label: Windows driver
+      url: /virtual-hid-driver/
+    - label: Docs
+      url: https://docs.lizardbyte.dev/projects/libvirtualhid
+    - label: Support
+      url: https://app.lizardbyte.dev/support/
+    - label: GitHub
+      url: https://github.com/LizardByte/libvirtualhid

@@ -1,0 +1,18 @@
+.jackal-product { --jackal-product-glow: var(--jackal-hero-glow); }
+.jackal-product .jackal-hero h1 { font-size: clamp(2.6rem, 5.3vw, 5rem); }
+.jackal-product .jackal-card { border-block-start: 3px solid var(--jackal-accent); }
+.driver-license {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  padding: clamp(1.25rem, 4vw, 3rem);
+  background: var(--jackal-accent-soft);
+  border-radius: var(--jackal-radius);
+}
+.driver-license > :first-child { flex: 1 1 30rem; max-width: 60ch; }
+.driver-license .jackal-actions { flex-direction: column; margin: 0; }
+.driver-license h2 { margin-block: .6rem 1rem; font-size: clamp(1.75rem, 3vw, 2.4rem); }
+
+#Features .jackal-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); }

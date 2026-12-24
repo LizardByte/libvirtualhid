@@ -1,142 +1,38 @@
 ---
+layout: product
 title: libvirtualhid
-subtitle: A LizardByte project
-layout: page
-full-width: true
-after-content:
-  - donate.html
-  - support.html
-cover-img:
-  - /assets/img/banners/libvirtualhid.jpeg
+description: >
+  Create virtual controllers for streaming hosts and desktop apps through one portable C++ API.
+  Manage input reports, device profiles, and feedback on Windows and Linux.
+hero:
+  eyebrow: libvirtualhid
+  title: Virtual gamepads,
+  accent: one C++ API.
+  image:
+    src: /assets/img/banners/libvirtualhid.jpeg
+    alt: A game controller and its reflection against an orange background
+  actions:
+    - label: Read the docs
+      url: https://docs.lizardbyte.dev/projects/libvirtualhid
+      primary: true
+    - label: Browse source
+      url: https://github.com/LizardByte/libvirtualhid
+sections:
+  - type: cards
+    id: Features
+    title: From input to feedback
+    data: features
+  - type: custom
+    id: WindowsLicense
+    template: driver-license.html
+  - type: callout
+    id: Source
+    title: Build your first controller
+    description: Follow the integration examples or add libvirtualhid to your CMake project.
+    actions:
+      - label: View examples
+        url: https://github.com/LizardByte/libvirtualhid/tree/master/examples
+        primary: true
+      - label: Documentation
+        url: https://docs.lizardbyte.dev/projects/libvirtualhid
 ---
-
-<!-- About section-->
-<section class="py-5" id="About">
-    <div class="container px-auto">
-        <p class="lead text-center mx-auto mt-0 mb-5">
-            libvirtualhid is a cross-platform C++ library for creating virtual input devices. It focuses on
-            gamepad support for remote streaming hosts, while keeping the public API portable and hiding
-            platform-specific virtual HID details behind backend implementations.
-        </p>
-    </div>
-</section>
-
-<!-- Windows license section -->
-<section class="pb-5" id="WindowsLicense">
-    <div class="container px-auto">
-        <div class="card-custom shadow border-0 rounded-0">
-            <div class="card-body p-4 p-lg-5">
-                <div class="row align-items-center gy-4">
-                    <div class="col-lg-8">
-                        <span class="badge rounded-pill bg-primary mb-3">Windows only</span>
-                        <h2 class="fw-bolder mb-3">Create virtual gamepads on Windows</h2>
-                        <p class="lead mb-0">
-                            A license is required for virtual gamepads created through the Windows Virtual HID
-                            Driver. Non-Windows backends do not currently require a license. Choose a yearly or
-                            lifetime license at checkout.
-                        </p>
-                    </div>
-                    <div class="col-lg-4 text-center">
-                        <a class="btn btn-primary btn-lg w-100 mb-3" href="{{ site.windows_license_purchase_url }}" target="_blank" rel="noopener">
-                            <img class="icon-sm invert" src="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.2/icons/windows.svg" alt="Windows"/>
-                            Buy a Windows license
-                        </a>
-                        <a class="btn btn-outline-theme w-100" href="{{ '/virtual-hid-driver' | relative_url }}">
-                            Learn about the driver
-                        </a>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<!-- Features section-->
-<section class="py-5" id="Features">
-    <div class="container px-auto">
-        <h2 class="text-center fw-bolder my-5">Features</h2>
-        <div class="row gx-5">
-            {% include feature-cards.html features=site.data.features %}
-        </div>
-    </div>
-</section>
-
-<!-- More cards -->
-<div class="container py-5 px-auto">
-    <div class="container col-md-10">
-        <!-- Windows driver section -->
-        <section class="py-4" id="WindowsDriver">
-            <div class="card-custom shadow border-0 rounded-0">
-                <div class="card-body p-4">
-                    <div class="d-flex align-items-center">
-                        <i class="fa-fw fa-2x fas fa-gamepad"></i>
-                        <div class="ms-3">
-                            <h2 class="fw-bolder mb-0">Virtual HID Driver</h2>
-                            <p class="mb-0">
-                                Explore the separate Windows driver package for compatible applications that create
-                                virtual HID gamepads.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-                <div class="card-footer p-3 px-4">
-                    <a class="btn btn-outline-theme me-3 mb-3" href="{{ '/virtual-hid-driver' | relative_url }}">
-                        <img class="icon-sm invert" src="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.2/icons/windows.svg" alt="Windows"/>
-                        Driver overview
-                    </a>
-                </div>
-            </div>
-        </section>
-
-        <!-- Docs section -->
-        <section class="py-4" id="Docs">
-            <div class="card-custom shadow border-0 rounded-0">
-                <div class="card-body p-4">
-                    <div class="d-flex align-items-center">
-                        <i class="fa-fw fa-2x fas fa-book"></i>
-                        <div class="ms-3">
-                            <h2 class="fw-bolder mb-0">Documentation</h2>
-                            <p class="mb-0">
-                                Read the documentation to learn how to build, use, and integrate libvirtualhid.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-                <div class="card-footer p-3 px-4">
-                    <a class="btn btn-outline-theme me-3 mb-3" href="https://docs.lizardbyte.dev/projects/libvirtualhid" target="_blank">
-                        <img class="icon-sm invert" src="https://cdn.jsdelivr.net/npm/simple-icons@16/icons/readthedocs.svg" alt="ReadTheDocs"/>
-                        Read the Docs
-                    </a>
-                </div>
-            </div>
-        </section>
-
-        <!-- Source section -->
-        <section class="py-4" id="Source">
-            <div class="card-custom shadow border-0 rounded-0">
-                <div class="card-body p-4">
-                    <div class="d-flex align-items-center">
-                        <i class="fa-fw fa-2x fas fa-code-branch"></i>
-                        <div class="ms-3">
-                            <h2 class="fw-bolder mb-0">Source</h2>
-                            <p class="mb-0">
-                                Browse the library source, public headers, and streaming-host-oriented examples.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-                <div class="card-footer p-3 px-4">
-                    <a class="btn btn-outline-theme me-3 mb-3" href="https://github.com/LizardByte/libvirtualhid" target="_blank">
-                        <img class="icon-sm invert" src="https://cdn.jsdelivr.net/npm/simple-icons@16/icons/github.svg" alt="GitHub"/>
-                        GitHub
-                    </a>
-                    <a class="btn btn-outline-theme me-3 mb-3" href="https://github.com/LizardByte/libvirtualhid/tree/master/examples" target="_blank">
-                        <i class="fa-fw fa-lg fas fa-puzzle-piece"></i>
-                        Examples
-                    </a>
-                </div>
-            </div>
-        </section>
-
-    </div>
-</div>
