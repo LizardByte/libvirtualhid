@@ -16,7 +16,7 @@ concurrency:
 jobs:
   jackal:
     name: Build with Jackal
-    uses: LizardByte/jackal/.github/workflows/jekyll-build.yml@d74e61018a2261202382613256298d8ce07ad92a
+    uses: LizardByte/jackal/.github/workflows/jekyll-build.yml@master
     permissions:
       contents: read
     with:
