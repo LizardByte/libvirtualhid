@@ -117,7 +117,7 @@ TEST(GamepadAdapterTest, XboxProfilesAcceptAndClearBatteryUpdates) {
   auto runtime = lvh::Runtime::create();
   ASSERT_NE(runtime, nullptr);
 
-  for (const auto &profile : {lvh::profiles::xbox_one(), lvh::profiles::xbox_series()}) {
+  for (const auto &profile : {lvh::profiles::xbox_one(), lvh::profiles::xbox_series(), lvh::profiles::xbox_elite_series_2()}) {
     SCOPED_TRACE(profile.name);
     lvh::CreateGamepadOptions options;
     options.profile = profile;
@@ -139,6 +139,33 @@ TEST(GamepadAdapterTest, XboxProfilesAcceptAndClearBatteryUpdates) {
     EXPECT_EQ(created.adapter->gamepad()->last_input_report()[16], 0xFFU);
     EXPECT_TRUE(created.adapter->close().ok());
   }
+}
+
+/**
+ * @brief Press and release Elite paddles independently while holding a normal button.
+ */
+TEST(GamepadAdapterTest, XboxEliteSeries2PreservesPaddleTransitions) {
+  using enum lvh::GamepadButton;
+  auto runtime = lvh::Runtime::create();
+  lvh::CreateGamepadOptions options;
+  options.profile = lvh::profiles::xbox_elite_series_2();
+  auto created = lvh::GamepadStateAdapter::create(*runtime, options);
+  ASSERT_TRUE(created) << created.status.message();
+  auto &adapter = *created.adapter;
+  EXPECT_EQ(adapter.support().supported_rear_paddle_count, 4U);
+  EXPECT_FALSE(adapter.support().supports_misc1_button);
+  EXPECT_EQ(adapter.set_button(misc1, true).code(), lvh::ErrorCode::unsupported_profile);
+  ASSERT_TRUE(adapter.set_button(a, true).ok());
+  for (const auto button : {paddle1, paddle2, paddle3, paddle4}) {
+    ASSERT_TRUE(adapter.set_button(button, true).ok());
+  }
+  for (const auto button : {paddle1, paddle2, paddle3, paddle4}) {
+    EXPECT_TRUE(adapter.gamepad()->last_submitted_state().buttons.test(button));
+    ASSERT_TRUE(adapter.set_button(button, false).ok());
+    EXPECT_FALSE(adapter.gamepad()->last_submitted_state().buttons.test(button));
+    EXPECT_TRUE(adapter.gamepad()->last_submitted_state().buttons.test(a));
+  }
+  EXPECT_TRUE(adapter.close().ok());
 }
 
 TEST(GamepadAdapterTest, CachesAndSubmitsPartialUpdates) {

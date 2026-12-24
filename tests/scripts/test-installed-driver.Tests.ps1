@@ -203,6 +203,7 @@ Describe "Gamepad profile metadata" {
     @{ profile = "generic"; expected = "HID\VID_1209&PID_0001" }
     @{ profile = "xone"; expected = "HID\VID_045E&PID_02EA&IG_00" }
     @{ profile = "xseries"; expected = "HID\VID_045E&PID_0B12&IG_00" }
+    @{ profile = "xelite2"; expected = "HID\VID_045E&PID_0B00" }
     @{ profile = "ds4"; expected = "HID\VID_054C&PID_05C4" }
     @{ profile = "ds5"; expected = "HID\VID_054C&PID_0CE6" }
     @{ profile = "switch"; expected = "HID\VID_057E&PID_2009" }

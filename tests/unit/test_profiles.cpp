@@ -82,9 +82,44 @@ TEST(ProfileTest, BuiltInProfilesUseDefaultDeviceNames) {
   EXPECT_EQ(lvh::profiles::xbox_360().name, "(libvirtualhid) X-Box 360 Controller");
   EXPECT_EQ(lvh::profiles::xbox_one().name, "(libvirtualhid) X-Box One Controller");
   EXPECT_EQ(lvh::profiles::xbox_series().name, "(libvirtualhid) X-Box Series Controller");
+  EXPECT_EQ(lvh::profiles::xbox_elite_series_2().name, "(libvirtualhid) X-Box Elite Series 2 Controller");
   EXPECT_EQ(lvh::profiles::dualshock4().name, "(libvirtualhid) PS4 Controller");
   EXPECT_EQ(lvh::profiles::dualsense().name, "(libvirtualhid) PS5 Controller");
   EXPECT_EQ(lvh::profiles::switch_pro().name, "(libvirtualhid) Nintendo Pro Controller");
+}
+
+/**
+ * @brief Ensure the built-in Elite profile exposes four independent rear buttons.
+ */
+TEST(ProfileTest, XboxEliteSeries2AdvertisesUnmappedPaddles) {
+  using enum lvh::GamepadButton;
+  const auto kind = lvh::GamepadProfileKind::xbox_elite_series_2;
+  const auto elite = lvh::profiles::gamepad_profile(kind);
+  ASSERT_TRUE(elite);
+  EXPECT_EQ(elite->gamepad_kind, kind);
+  EXPECT_EQ(elite->vendor_id, 0x045E);
+  EXPECT_EQ(elite->product_id, 0x0B00);
+  EXPECT_EQ(elite->bus_type, lvh::BusType::usb);
+  EXPECT_EQ(elite->input_report_size, 17U);
+  EXPECT_EQ(elite->output_report_size, 8U);
+  EXPECT_TRUE(elite->capabilities.supports_rumble);
+  EXPECT_TRUE(elite->capabilities.supports_trigger_rumble);
+  EXPECT_TRUE(elite->capabilities.supports_battery);
+  EXPECT_EQ(elite->capabilities.supported_rear_paddle_count, 4U);
+  EXPECT_EQ(std::ranges::count(lvh::profiles::built_in_gamepad_profiles(), kind, &lvh::DeviceProfile::gamepad_kind), 1);
+  constexpr std::array<std::uint8_t, 12> paddles {0x19, 0x0D, 0x29, 0x10, 0x25, 0x01, 0x75, 0x01, 0x95, 0x04, 0x81, 0x02};
+  expect_descriptor_contains(*elite, paddles);
+  expect_packed_button_bits(*elite, {{paddle1, 12U}, {paddle2, 14U}, {paddle3, 13U}, {paddle4, 15U}}, 12U);
+
+  lvh::GamepadState state;
+  state.buttons.set(misc1);
+  EXPECT_EQ(lvh::reports::pack_input_report(*elite, state), lvh::reports::pack_input_report(*elite, {}));
+  for (const auto &profile : {lvh::profiles::xbox_one(), lvh::profiles::xbox_series()}) {
+    const auto baseline = lvh::reports::pack_input_report(profile, state);
+    auto with_paddle = state;
+    with_paddle.buttons.set(paddle2);
+    EXPECT_EQ(lvh::reports::pack_input_report(profile, with_paddle), baseline);
+  }
 }
 
 TEST(ProfileTest, StreamingControllerProfilesArePresent) {
@@ -417,9 +452,10 @@ TEST(ProfileTest, NativeControllerPackedButtonsUseExpectedBitSlots) {
   };
   expect_packed_button_bits(xbox_one, xbox_button_cases, 12U);
   expect_packed_button_bits(xbox_series, xbox_button_cases, 12U);
+  expect_packed_button_bits(lvh::profiles::xbox_elite_series_2(), xbox_button_cases, 12U);
   expect_packed_button_bits(xbox_series, {{misc1, 11U}}, 12U);
 
-  for (const auto &profile : {xbox_one, xbox_series}) {
+  for (const auto &profile : {xbox_one, xbox_series, lvh::profiles::xbox_elite_series_2()}) {
     lvh::GamepadState state;
     state.buttons.set(guide);
     const auto report = lvh::reports::pack_input_report(profile, state);

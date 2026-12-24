@@ -258,6 +258,8 @@ namespace lvh {
     dualsense,  ///< PlayStation DualSense-compatible profile.
     switch_pro,  ///< Nintendo Switch Pro-compatible profile.
     dualshock4,  ///< PlayStation DualShock 4-compatible profile.
+    // Value 7 is already used by development builds of the macOS broker.
+    xbox_elite_series_2 = 8,  ///< Xbox Elite Wireless Controller Series 2 profile.
   };
 
   /**
@@ -303,6 +305,11 @@ namespace lvh {
      * @brief Whether the profile supports player indicator LED output.
      */
     bool supports_player_leds = false;
+
+    /**
+     * @brief Number of rear paddle buttons exposed by the profile.
+     */
+    std::uint8_t supported_rear_paddle_count = 0;
   };
 
   /**

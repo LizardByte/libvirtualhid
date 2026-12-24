@@ -33,6 +33,7 @@
 #include "platform/windows/shared/keyboard_protocol.hpp"
 #include "platform/windows/shared/mouse_protocol.hpp"
 #include "platform/windows/windows_broker_client.hpp"
+#include "shared/xbox_protocol.hpp"
 
 #include <libvirtualhid/profiles.hpp>
 #include <libvirtualhid/report.hpp>
@@ -1123,6 +1124,8 @@ namespace lvh::detail {
       std::shared_ptr<WindowsVhfDeviceState> state_;
       std::mutex input_report_mutex_;
       std::optional<std::vector<std::uint8_t>> last_input_report_;
+      std::uint8_t gip_sequence_ = 0;  ///< Distinguish consecutive wired Elite reports in the VHF queue.
+      bool elite_guide_pressed_ = false;  ///< Last successfully submitted GIP virtual-key state.
       std::condition_variable switch_pro_report_ready_;
       std::mutex switch_pro_report_mutex_;
       std::jthread switch_pro_report_thread_;
@@ -1131,6 +1134,7 @@ namespace lvh::detail {
 
       void stream_xbox360_output(std::stop_token stop_token);
       void stop_xbox360_output_stream();
+      OperationStatus submit_elite_input(const GamepadState &state, const std::vector<std::uint8_t> &report);
     };
 
     class WindowsBackendContext: public std::enable_shared_from_this<WindowsBackendContext> {
@@ -1426,7 +1430,17 @@ namespace lvh::detail {
         std::optional<windows::GenericPidRumbleUpdate> pid_update;
         {
           std::lock_guard lock {state->mutex_};
-          if (!state->open || !state->output_callback) {
+          if (!state->open) {
+            return;
+          }
+          // Firmware negotiation is required even when the host ignores feedback.
+          if (state->profile.gamepad_kind == GamepadProfileKind::xbox_elite_series_2) {
+            if (const auto reply = windows::elite_firmware_reply(report); !reply.empty()) {
+              static_cast<void>(submit_device_report(state, reply));
+              return;
+            }
+          }
+          if (!state->output_callback) {
             return;
           }
 
@@ -1584,6 +1598,34 @@ namespace lvh::detail {
       xbox360_output_thread_.join();
     }
 
+    /**
+     * @brief Submit a sequenced Elite state while holding the device mutex.
+     *
+     * SDL can open the device after the host first submits a held button.
+     * Forward every GIP state so a new reader can observe the next sample.
+     * Guide uses a separate virtual-key command on press and release.
+     *
+     * @param state Logical gamepad state.
+     * @param report Normalized Xbox input report.
+     * @return Status of the input transfer.
+     */
+    OperationStatus WindowsGamepad::submit_elite_input(const GamepadState &state, const std::vector<std::uint8_t> &report) {
+      if (report.size() < xbox::normalized_input_size) {
+        return OperationStatus::failure(ErrorCode::invalid_argument, "Invalid Xbox Elite Series 2 report size");
+      }
+      auto wired = xbox::make_gip_state_report(state, report, state_->profile.gamepad_kind);
+      wired[2] = ++gip_sequence_;
+      wired.back() = report[16];  // HID battery strength.
+      if (const bool guide_pressed = state.buttons.test(GamepadButton::guide); guide_pressed != elite_guide_pressed_) {
+        const auto guide = windows::elite_guide_report(gip_sequence_, guide_pressed);
+        if (auto status = context_->submit_device_report(state_, guide); !status.ok()) {
+          return status;
+        }
+        elite_guide_pressed_ = guide_pressed;
+      }
+      return context_->submit_device_report(state_, wired);
+    }
+
     OperationStatus WindowsGamepad::submit(
       const GamepadState &state,
       const std::vector<std::uint8_t> &report
@@ -1620,14 +1662,18 @@ namespace lvh::detail {
           );
         }
 
+        if (state_->profile.gamepad_kind == GamepadProfileKind::xbox_elite_series_2) {
+          return submit_elite_input(state, report);
+        }
+
         suppress_unchanged_report =
           state_->profile.gamepad_kind == GamepadProfileKind::xbox_one ||
           state_->profile.gamepad_kind == GamepadProfileKind::xbox_series;
       }
 
       if (suppress_unchanged_report) {
-        // Xbox input reports have no sequence or timestamp field. Keep raw HID
-        // consumers transition-driven when a streaming host repeats a held state.
+        // Xbox One and Series input reports have no sequence or timestamp field.
+        // Keep raw HID consumers transition-driven when a host repeats a held state.
         std::lock_guard lock {input_report_mutex_};
         if (last_input_report_.has_value() && *last_input_report_ == report) {
           return OperationStatus::success();

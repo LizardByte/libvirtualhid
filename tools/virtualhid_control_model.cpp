@@ -124,25 +124,7 @@ namespace lvh::tools::virtualhid_control {
   }
 
   std::optional<DeviceProfile> profile_for_choice(const ProfileChoice &choice) {
-    switch (choice.kind) {
-      using enum GamepadProfileKind;
-
-      case generic:
-        return profiles::generic_gamepad();
-      case xbox_360:
-        return profiles::xbox_360();
-      case xbox_one:
-        return profiles::xbox_one();
-      case xbox_series:
-        return profiles::xbox_series();
-      case dualshock4:
-        return profiles::dualshock4();
-      case dualsense:
-        return profiles::dualsense();
-      case switch_pro:
-        return profiles::switch_pro();
-    }
-    return std::nullopt;
+    return profiles::gamepad_profile(choice.kind);
   }
 
   MouseEvent mouse_event_for_action(

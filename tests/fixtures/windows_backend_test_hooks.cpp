@@ -287,7 +287,7 @@ namespace lvh::detail {
       event.size = sizeof(event);
       event.driver_device_id = driver_id;
       event.report_size = static_cast<std::uint32_t>(profile.output_report_size);
-      if (profile.gamepad_kind == GamepadProfileKind::xbox_one || profile.gamepad_kind == GamepadProfileKind::xbox_series) {
+      if (xbox::uses_gip_layout(profile.gamepad_kind)) {
         event.report[0] = 0x03;
         event.report[3] = 75;
         event.report[4] = 100;
@@ -580,21 +580,23 @@ namespace lvh::detail {
       auto backend = make_fake_windows_backend(command_state, std::make_shared<FakeWindowsControlChannelState>());
 
       CreateGamepadOptions options;
-      options.profile = kind == GamepadProfileKind::xbox_one ? profiles::xbox_one() : profiles::xbox_series();
+      options.profile = profiles::gamepad_profile(kind).value();
       auto created = backend->create_gamepad(9, options);
       result.create_status = created.status;
       if (created) {
-        auto report = std::vector<std::uint8_t>(options.profile.input_report_size, 0U);
-        report[12] = 0x10U;
-        result.left_shoulder_status = created.gamepad->submit({}, report);
-        result.repeated_left_shoulder_status = created.gamepad->submit({}, report);
-
-        report[12] = 0x20U;
-        result.right_shoulder_status = created.gamepad->submit({}, report);
-        result.repeated_right_shoulder_status = created.gamepad->submit({}, report);
-
-        report[12] = 0U;
-        result.release_status = created.gamepad->submit({}, report);
+        GamepadState state;
+        const auto submit = [&] {
+          return created.gamepad->submit(state, reports::pack_input_report(options.profile, state));
+        };
+        state.buttons.set(GamepadButton::left_shoulder);
+        result.left_shoulder_status = submit();
+        result.repeated_left_shoulder_status = submit();
+        state.buttons.set(GamepadButton::left_shoulder, false);
+        state.buttons.set(GamepadButton::right_shoulder);
+        result.right_shoulder_status = submit();
+        result.repeated_right_shoulder_status = submit();
+        state.buttons.set(GamepadButton::right_shoulder, false);
+        result.release_status = submit();
         result.close_status = created.gamepad->close();
         result.submitted_reports = command_state->submit_reports();
       }

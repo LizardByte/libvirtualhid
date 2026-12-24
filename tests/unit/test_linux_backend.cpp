@@ -145,6 +145,7 @@ TEST_F(LinuxBackendTest, TranslatesMouseButtonsAndBusTypes) {
   EXPECT_EQ(lvh::detail::test::linux_uhid_bus(lvh::BusType::bluetooth), BUS_BLUETOOTH);
   EXPECT_EQ(lvh::detail::test::linux_gamepad_uhid_bus(lvh::GamepadProfileKind::xbox_one), BUS_BLUETOOTH);
   EXPECT_EQ(lvh::detail::test::linux_gamepad_uhid_bus(lvh::GamepadProfileKind::xbox_series), BUS_BLUETOOTH);
+  EXPECT_EQ(lvh::detail::test::linux_gamepad_uhid_bus(lvh::GamepadProfileKind::xbox_elite_series_2), BUS_BLUETOOTH);
   EXPECT_EQ(lvh::detail::test::linux_gamepad_uhid_bus(lvh::GamepadProfileKind::switch_pro), BUS_BLUETOOTH);
   EXPECT_EQ(lvh::detail::test::linux_uinput_bus(lvh::BusType::bluetooth), BUS_BLUETOOTH);
 
@@ -442,7 +443,7 @@ TEST_F(LinuxBackendTest, PipeBackedUinputGamepadsUseCanonicalLinuxEvents) {
     ButtonCase {left_stick, BTN_THUMBL},
     ButtonCase {right_stick, BTN_THUMBR},
   };
-  constexpr std::array profile_kinds {generic, xbox_360, xbox_one, xbox_series};
+  constexpr std::array profile_kinds {generic, xbox_360, xbox_one, xbox_series, xbox_elite_series_2};
 
   for (const auto kind : profile_kinds) {
     for (const auto &[button, linux_code] : button_cases) {
@@ -506,6 +507,29 @@ TEST_F(LinuxBackendTest, PipeBackedUinputGamepadsUseCanonicalLinuxEvents) {
   }
 }
 
+/**
+ * @brief Check Elite paddle order and ensure the fallback does not emit duplicate controls.
+ */
+TEST_F(LinuxBackendTest, UinputXboxEliteSeries2MapsIndependentPaddles) {
+  using enum lvh::GamepadButton;
+  constexpr std::array cases {
+    std::pair {paddle1, BTN_TRIGGER_HAPPY5},
+    std::pair {paddle2, BTN_TRIGGER_HAPPY7},
+    std::pair {paddle3, BTN_TRIGGER_HAPPY6},
+    std::pair {paddle4, BTN_TRIGGER_HAPPY8},
+  };
+  for (const auto &[button, code] : cases) {
+    lvh::GamepadState state;
+    state.buttons.set(button);
+    state.buttons.set(misc1);
+    const auto result = lvh::detail::test::linux_uinput_gamepad_submit_pipe(lvh::GamepadProfileKind::xbox_elite_series_2, state);
+    ASSERT_TRUE(result.status.ok()) << result.status.message();
+    const auto pressed = pressed_key_codes(result.events);
+    ASSERT_EQ(pressed.size(), 1U);
+    EXPECT_EQ(pressed.front(), code);
+  }
+}
+
 TEST_F(LinuxBackendTest, UinputGamepadsNormalizeForceFeedback) {
   using enum lvh::GamepadProfileKind;
 
@@ -514,6 +538,7 @@ TEST_F(LinuxBackendTest, UinputGamepadsNormalizeForceFeedback) {
          xbox_360,
          xbox_one,
          xbox_series,
+         xbox_elite_series_2,
        }) {
     for (const auto effect_type : {FF_RUMBLE, FF_CONSTANT, FF_PERIODIC, FF_RAMP}) {
       const auto result = lvh::detail::test::linux_uinput_gamepad_fake_rumble(kind, effect_type);
@@ -981,7 +1006,10 @@ TEST_F(LinuxBackendTest, SocketpairBackedUhidGamepadRoundTripsEvents) {
   EXPECT_EQ(result.output.last.high_frequency_rumble, 0x1234);
 }
 
-TEST_F(LinuxBackendTest, XboxOneAndSeriesPreferBluetoothUhidWithUinputFallback) {
+/**
+ * @brief Verify Xbox Bluetooth reports and the reduced uinput feature set.
+ */
+TEST_F(LinuxBackendTest, XboxBluetoothProfilesPreferUhidWithUinputFallback) {
   using enum lvh::GamepadProfileKind;
 
   EXPECT_FALSE(lvh::detail::test::linux_gamepad_prefers_uhid(generic));
@@ -990,11 +1018,18 @@ TEST_F(LinuxBackendTest, XboxOneAndSeriesPreferBluetoothUhidWithUinputFallback) 
   EXPECT_TRUE(lvh::detail::test::linux_gamepad_prefers_uhid(dualshock4));
   EXPECT_TRUE(lvh::detail::test::linux_gamepad_prefers_uhid(dualsense));
 
-  for (const auto kind : {xbox_one, xbox_series}) {
+  constexpr std::array cases {
+    std::pair {xbox_one, 0x0B20U},
+    std::pair {xbox_series, 0x0B13U},
+    std::pair {xbox_elite_series_2, 0x0B22U},
+  };
+  for (const auto &[kind, product_id] : cases) {
+    SCOPED_TRACE(product_id);
     EXPECT_TRUE(lvh::detail::test::linux_gamepad_prefers_uhid(kind));
     EXPECT_TRUE(lvh::detail::test::linux_gamepad_uses_uinput(kind));
 
     const auto effective_profile = lvh::detail::test::linux_uinput_effective_gamepad_profile(kind);
+    EXPECT_EQ(effective_profile.capabilities.supported_rear_paddle_count, kind == xbox_elite_series_2 ? 4U : 0U);
     EXPECT_TRUE(effective_profile.capabilities.supports_rumble);
     EXPECT_FALSE(effective_profile.capabilities.supports_trigger_rumble);
     EXPECT_FALSE(effective_profile.capabilities.supports_battery);
@@ -1011,7 +1046,8 @@ TEST_F(LinuxBackendTest, XboxOneAndSeriesPreferBluetoothUhidWithUinputFallback) 
     EXPECT_EQ(result.creation.vendor_id, 0x0001045EU);
     EXPECT_NE(result.creation.vendor_id, 0x045EU);
     EXPECT_EQ(static_cast<std::uint16_t>(result.creation.vendor_id), 0x045EU);
-    EXPECT_EQ(result.creation.product_id, kind == xbox_series ? 0x0B13U : 0x0B20U);
+    EXPECT_EQ(result.creation.product_id, product_id);
+    EXPECT_EQ(result.xbox.saw_paddles, kind == xbox_elite_series_2);
     EXPECT_TRUE(result.xbox.saw_battery_descriptor);
     EXPECT_TRUE(result.xbox.saw_canonical_evdev_axes);
     EXPECT_TRUE(result.xbox.saw_gamepad_application_usage);
@@ -1296,6 +1332,7 @@ TEST_F(LinuxBackendTest, FakeUinputConstructionCoversCapabilitiesAndFailureBranc
     GamepadCase {xbox_360, BUS_BLUETOOTH, 0x045E, 0x028E, false, true},
     GamepadCase {xbox_one, BUS_BLUETOOTH, 0x045E, 0x0B20, false, true},
     GamepadCase {xbox_series, BUS_BLUETOOTH, 0x045E, 0x0B13, true, true},
+    GamepadCase {xbox_elite_series_2, BUS_BLUETOOTH, 0x045E, 0x0B22, false, true},
   };
   constexpr std::array active_buttons {
     BTN_SOUTH,
@@ -1343,6 +1380,9 @@ TEST_F(LinuxBackendTest, FakeUinputConstructionCoversCapabilitiesAndFailureBranc
     EXPECT_NE(find_code(gamepad, EV_ABS, ABS_HAT0X), nullptr);
     EXPECT_NE(find_code(gamepad, EV_ABS, ABS_HAT0Y), nullptr);
     EXPECT_EQ(find_code(gamepad, EV_KEY, KEY_RECORD) != nullptr, key_record);
+    for (const auto code : {BTN_TRIGGER_HAPPY5, BTN_TRIGGER_HAPPY6, BTN_TRIGGER_HAPPY7, BTN_TRIGGER_HAPPY8}) {
+      EXPECT_EQ(find_code(gamepad, EV_KEY, code) != nullptr, kind == xbox_elite_series_2);
+    }
     const auto *left_trigger = find_code(gamepad, EV_ABS, ABS_Z);
     ASSERT_NE(left_trigger, nullptr);
     EXPECT_EQ(left_trigger->minimum, 0);

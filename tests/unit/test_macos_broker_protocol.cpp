@@ -3,7 +3,7 @@
  * @brief macOS broker protocol and built-in profile capacity checks.
  */
 
-#include "platform/macos/broker/io.hpp"
+#include "platform/macos/broker/protocol.hpp"
 #include "platform/macos/macos_xbox_transport.hpp"
 
 #include <algorithm>
@@ -13,10 +13,16 @@
 #include <libvirtualhid/profiles.hpp>
 #include <libvirtualhid/report.hpp>
 #include <span>
-#include <sys/socket.h>
-#include <thread>
-#include <unistd.h>
+#include <utility>
 #include <vector>
+
+#if defined(__APPLE__)
+  #include "platform/macos/broker/io.hpp"
+
+  #include <sys/socket.h>
+  #include <thread>
+  #include <unistd.h>
+#endif
 
 TEST(MacosBrokerProtocolTest, BuiltInProfilesFitBrokerTransport) {
   auto profiles = lvh::profiles::built_in_gamepad_profiles();
@@ -39,6 +45,7 @@ TEST(MacosBrokerProtocolTest, BuiltInProfilesFitBrokerTransport) {
   }
 }
 
+#if defined(__APPLE__)
 TEST(MacosBrokerProtocolTest, TransfersVersionedMessagesWithoutTruncation) {
   std::array<int, 2> sockets {};
   ASSERT_EQ(::socketpair(AF_UNIX, SOCK_STREAM, 0, sockets.data()), 0);
@@ -62,6 +69,7 @@ TEST(MacosBrokerProtocolTest, TransfersVersionedMessagesWithoutTruncation) {
   ::close(sockets[0]);
   ::close(sockets[1]);
 }
+#endif
 
 TEST(MacosBrokerProtocolTest, XboxTransportUsesSteamMacOSIdentityAndButtonLayout) {
   using enum lvh::GamepadButton;
@@ -95,7 +103,7 @@ TEST(MacosBrokerProtocolTest, XboxOneAndSeriesUseDistinctIdentitiesAndGipInput) 
     EXPECT_EQ(transport.product_id, requested.gamepad_kind == lvh::GamepadProfileKind::xbox_one ? 0x0B20 : 0x0B13);
     EXPECT_EQ(transport.version, 0x0513);
     EXPECT_EQ(transport.bus_type, lvh::BusType::bluetooth);
-    EXPECT_EQ(transport.report_id, lvh::detail::macos::xbox_gip_input_command);
+    EXPECT_EQ(transport.report_id, lvh::detail::xbox::gip_input_command);
     EXPECT_EQ(transport.input_report_size, 25U);
     EXPECT_EQ(transport.output_report_size, 9U);
     EXPECT_NE(transport.report_descriptor, requested.report_descriptor);
@@ -114,7 +122,7 @@ TEST(MacosBrokerProtocolTest, XboxOneAndSeriesUseDistinctIdentitiesAndGipInput) 
     const auto report = lvh::detail::macos::xbox_gip_transport_input_report(
       state,
       original,
-      requested.gamepad_kind == lvh::GamepadProfileKind::xbox_series
+      requested.gamepad_kind
     );
     ASSERT_EQ(report.size(), transport.input_report_size);
     EXPECT_EQ(report[0], 0x20U);
@@ -131,6 +139,85 @@ TEST(MacosBrokerProtocolTest, XboxOneAndSeriesUseDistinctIdentitiesAndGipInput) 
     EXPECT_EQ(report[23], 1U);
     EXPECT_EQ(report[24], 0U);
   }
+}
+
+/**
+ * @brief Check both firmware 5.x Elite input layouts and the separate Guide command.
+ */
+TEST(MacosBrokerProtocolTest, XboxEliteSeries2CarriesPaddlesOverBothTransports) {
+  using enum lvh::GamepadButton;
+  const auto profile = lvh::profiles::xbox_elite_series_2();
+  const auto kind = profile.gamepad_kind;
+  ASSERT_TRUE(lvh::detail::macos::uses_xbox_transport(profile));
+  const auto transport = lvh::detail::macos::xbox_transport_profile(profile);
+  EXPECT_EQ(transport.product_id, 0x0B22U);
+  EXPECT_EQ(transport.input_report_size, 56U);
+  constexpr std::array<std::uint8_t, 4> gip_length {0x85, 0x20, 0x95, 55};
+  EXPECT_FALSE(std::ranges::search(transport.report_descriptor, gip_length).empty());
+  constexpr std::array paddles {
+    std::pair {paddle1, 1U},
+    std::pair {paddle2, 4U},
+    std::pair {paddle3, 2U},
+    std::pair {paddle4, 8U},
+  };
+  for (const auto &[button, mask] : paddles) {
+    lvh::GamepadState state;
+    state.buttons.set(button);
+    state.buttons.set(guide);
+    state.buttons.set(misc1);
+    const auto packed = lvh::reports::pack_input_report(profile, state);
+    const auto wired = lvh::detail::macos::xbox_gip_transport_input_report(state, packed, kind);
+    ASSERT_EQ(wired.size(), 56U);
+    EXPECT_EQ(wired[3], 47U);
+    EXPECT_EQ(wired[18], mask);
+    EXPECT_EQ(wired[24], 0U);
+    EXPECT_EQ(wired[25], 0U);
+    EXPECT_EQ(wired[51], 0x07U);
+    EXPECT_EQ(wired[55], 1U);
+    const auto wireless = lvh::detail::macos::xbox_bluetooth_transport_input_report(state, packed, kind);
+    ASSERT_EQ(wireless.size(), 20U);
+    EXPECT_EQ(wireless[15], 0x04U);
+    EXPECT_EQ(wireless[16], 0U);
+    EXPECT_EQ(wireless[17], 0U);
+    EXPECT_EQ(wireless[19], mask);
+  }
+  const std::vector<std::uint8_t> rumble {0x09, 0, 0, 9, 0, 0x0F, 25, 50, 75, 100, 10, 0, 0};
+  const auto outputs = lvh::reports::parse_output_reports(transport, rumble);
+  ASSERT_EQ(outputs.size(), 2U);
+  EXPECT_EQ(outputs[1].kind, lvh::GamepadOutputKind::trigger_rumble);
+}
+
+/**
+ * @brief Only the Elite profile accepts its short Bluetooth state and battery reports.
+ */
+TEST(MacosBrokerProtocolTest, XboxEliteSeries2ValidatesShortReports) {
+  using namespace lvh::detail::macos_broker;
+  Message profile;
+  profile.kind = static_cast<std::uint32_t>(std::to_underlying(lvh::GamepadProfileKind::xbox_elite_series_2));
+  profile.input_report_size = 56;
+  EXPECT_TRUE(valid_gamepad_kind(profile.kind));
+  EXPECT_TRUE(valid_gamepad_kind(static_cast<std::uint32_t>(std::to_underlying(lvh::GamepadProfileKind::dualshock4))));
+  EXPECT_FALSE(valid_gamepad_kind(7U));
+  EXPECT_FALSE(valid_gamepad_kind(profile.kind + 1U));
+  Message report;
+  report.type = MessageType::submit;
+  report.size = profile.input_report_size;
+  report.data[0] = 0x20;
+  EXPECT_TRUE(valid_submit_request(profile, report));
+  report.type = MessageType::status;
+  EXPECT_FALSE(valid_submit_request(profile, report));
+  report.type = MessageType::submit;
+  report.size = max_report_size + 1;
+  EXPECT_FALSE(valid_submit_request(profile, report));
+  report.size = 20;
+  report.data[0] = 1;
+  EXPECT_TRUE(valid_submit_request(profile, report));
+  report.size = 2;
+  EXPECT_FALSE(valid_submit_request(profile, report));
+  report.data[0] = 4;
+  EXPECT_TRUE(valid_submit_request(profile, report));
+  profile.kind = static_cast<std::uint32_t>(std::to_underlying(lvh::GamepadProfileKind::xbox_series));
+  EXPECT_FALSE(valid_submit_request(profile, report));
 }
 
 TEST(MacosBrokerProtocolTest, XboxGipTransportMapsEveryButtonAndGuide) {
@@ -164,7 +251,7 @@ TEST(MacosBrokerProtocolTest, XboxGipTransportMapsEveryButtonAndGuide) {
     lvh::GamepadState state;
     state.buttons.set(item.button);
     const auto packed = lvh::reports::pack_input_report(lvh::profiles::xbox_series(), state);
-    const auto report = lvh::detail::macos::xbox_gip_transport_input_report(state, packed, true);
+    const auto report = lvh::detail::macos::xbox_gip_transport_input_report(state, packed, lvh::GamepadProfileKind::xbox_series);
     ASSERT_EQ(report.size(), 25U);
     EXPECT_EQ(report[item.index], item.mask);
   }
@@ -197,7 +284,7 @@ TEST(MacosBrokerProtocolTest, XboxBluetoothTransportUsesCompactGameControllerLay
     lvh::GamepadState state;
     state.buttons.set(item.button);
     const auto packed = lvh::reports::pack_input_report(lvh::profiles::xbox_series(), state);
-    const auto report = lvh::detail::macos::xbox_bluetooth_transport_input_report(state, packed, true);
+    const auto report = lvh::detail::macos::xbox_bluetooth_transport_input_report(state, packed, lvh::GamepadProfileKind::xbox_series);
     ASSERT_EQ(report.size(), 25U);
     EXPECT_EQ(report[0], 0x01U);
     EXPECT_EQ(report[item.index], item.mask);
@@ -209,7 +296,7 @@ TEST(MacosBrokerProtocolTest, XboxBluetoothTransportUsesCompactGameControllerLay
   const auto xbox_one = lvh::detail::macos::xbox_bluetooth_transport_input_report(
     share,
     lvh::reports::pack_input_report(lvh::profiles::xbox_one(), share),
-    false
+    lvh::GamepadProfileKind::xbox_one
   );
   ASSERT_EQ(xbox_one.size(), 25U);
   EXPECT_EQ(xbox_one[16], 0U);
@@ -223,7 +310,7 @@ TEST(MacosBrokerProtocolTest, XboxBluetoothTransportCopiesAxesAndHat) {
   state.right_trigger = 0.5F;
   state.buttons.set(lvh::GamepadButton::dpad_left);
   const auto packed = lvh::reports::pack_input_report(lvh::profiles::xbox_series(), state);
-  const auto report = lvh::detail::macos::xbox_bluetooth_transport_input_report(state, packed, true);
+  const auto report = lvh::detail::macos::xbox_bluetooth_transport_input_report(state, packed, lvh::GamepadProfileKind::xbox_series);
   ASSERT_EQ(report.size(), 25U);
   EXPECT_TRUE(std::ranges::equal(std::span {report}.subspan(1, 12), std::span {packed}.first(12)));
   EXPECT_EQ(report[13], packed[14]);
@@ -231,7 +318,7 @@ TEST(MacosBrokerProtocolTest, XboxBluetoothTransportCopiesAxesAndHat) {
   EXPECT_TRUE(std::ranges::all_of(std::span {report}.subspan(17), [](auto value) {
     return value == 0U;
   }));
-  EXPECT_TRUE(lvh::detail::macos::xbox_bluetooth_transport_input_report(state, std::span {packed}.first(14), true).empty());
+  EXPECT_TRUE(lvh::detail::macos::xbox_bluetooth_transport_input_report(state, std::span {packed}.first(14), lvh::GamepadProfileKind::xbox_series).empty());
 }
 
 TEST(MacosBrokerProtocolTest, XboxGipRumbleUsesFourMotorOutputDecoder) {
@@ -251,7 +338,7 @@ TEST(MacosBrokerProtocolTest, XboxGipRumbleUsesFourMotorOutputDecoder) {
     0x00,
     0xEB,
   };
-  const auto outputs = lvh::detail::macos::xbox_transport_output_reports(profile, wired);
+  const auto outputs = lvh::reports::parse_output_reports(profile, wired);
   ASSERT_EQ(outputs.size(), 2U);
   EXPECT_EQ(outputs[0].kind, lvh::GamepadOutputKind::rumble);
   EXPECT_GT(outputs[0].low_frequency_rumble, 0U);
@@ -263,7 +350,7 @@ TEST(MacosBrokerProtocolTest, XboxGipRumbleUsesFourMotorOutputDecoder) {
   EXPECT_EQ(outputs[1].raw_report, wired);
 
   const std::vector<std::uint8_t> bluetooth {0x03, 0x0F, 25, 50, 75, 100, 0xFF, 0x00, 0xEB};
-  const auto wireless_outputs = lvh::detail::macos::xbox_transport_output_reports(profile, bluetooth);
+  const auto wireless_outputs = lvh::reports::parse_output_reports(profile, bluetooth);
   ASSERT_EQ(wireless_outputs.size(), 2U);
   EXPECT_EQ(wireless_outputs[0].low_frequency_rumble, outputs[0].low_frequency_rumble);
   EXPECT_EQ(wireless_outputs[1].left_trigger_rumble, outputs[1].left_trigger_rumble);
@@ -306,7 +393,7 @@ TEST(MacosBrokerProtocolTest, XboxVerticalSticksUsePositiveUpOnMacOS) {
     const auto report = lvh::detail::macos::xbox_gip_transport_input_report(
       state,
       packed,
-      profile.gamepad_kind == lvh::GamepadProfileKind::xbox_series
+      profile.gamepad_kind
     );
     ASSERT_EQ(report.size(), 25U);
     EXPECT_EQ(report[12], 0xFFU);

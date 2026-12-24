@@ -55,10 +55,22 @@ optional inputs or feedback. The
 [gamepad adapter example](../examples/gamepad_adapter.cpp) shows incremental
 updates, metadata, output callbacks, and lifecycle handling.
 
-Built-in profiles cover Generic HID, Xbox 360, Xbox One, Xbox Series,
-DualShock 4, DualSense, and Switch Pro. PlayStation profiles offer explicit USB
-and Bluetooth variants. Device names can be customized through
+Built-in profiles cover Generic HID, Xbox 360, Xbox One, Xbox Series, Xbox
+Elite Series 2, DualShock 4, DualSense, and Switch Pro. PlayStation profiles
+offer explicit USB and Bluetooth variants. Customize device names through
 `DeviceProfile::name`.
+
+Use `lvh::profiles::xbox_elite_series_2()` for independent rear paddles.
+The adapter accepts `GamepadButton::paddle1` through `paddle4` in SDL order
+(upper right, upper left, lower right, lower left). Check
+`adapter.support().supported_rear_paddle_count` before forwarding paddle
+input. The virtual controller leaves all four paddles unmapped and has no
+Share button. If a client sends only a remapped face button, the host
+cannot distinguish the paddle from that button.
+
+Run `gamepad_adapter xelite2 --hold` to exercise the first paddle alongside
+the sticks, triggers, and A button. See [platform support](platform-support.md)
+for Windows game compatibility and Linux fallback behavior.
 
 The API also exposes `Keyboard`, `Mouse`, `Touchscreen`, `Trackpad`, and
 `PenTablet` where supported. `DeviceNode` provides paths for diagnostics or

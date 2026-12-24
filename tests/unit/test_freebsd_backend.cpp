@@ -61,6 +61,7 @@ TEST(FreeBsdBackendTest, CreatesEveryGamepadWithTheExpectedPlayStationSubset) {
     lvh::profiles::xbox_360(),
     lvh::profiles::xbox_one(),
     lvh::profiles::xbox_series(),
+    lvh::profiles::xbox_elite_series_2(),
     lvh::profiles::dualshock4(),
     lvh::profiles::dualsense(),
     lvh::profiles::switch_pro(),
@@ -74,6 +75,7 @@ TEST(FreeBsdBackendTest, CreatesEveryGamepadWithTheExpectedPlayStationSubset) {
     const auto &effective_profile = created.gamepad->profile();
     const auto support = lvh::gamepad_profile_support(effective_profile);
     EXPECT_TRUE(support.supports_rumble);
+    EXPECT_EQ(support.supported_rear_paddle_count, profile.gamepad_kind == lvh::GamepadProfileKind::xbox_elite_series_2 ? 4U : 0U);
     EXPECT_FALSE(support.supports_motion);
     EXPECT_FALSE(support.supports_touchpad);
     EXPECT_FALSE(support.supports_battery);

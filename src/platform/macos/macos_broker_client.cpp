@@ -73,11 +73,15 @@ namespace lvh::detail {
           return submit_report(macos::xbox_transport_input_report(state));
         }
         // GameController reads the Bluetooth report and Steam reads GIP input.
-        const bool series = profile_.gamepad_kind == GamepadProfileKind::xbox_series;
-        if (auto status = submit_report(macos::xbox_bluetooth_transport_input_report(state, report, series)); !status.ok()) {
+        const auto kind = profile_.gamepad_kind;
+        if (auto status = submit_report(macos::xbox_bluetooth_transport_input_report(state, report, kind)); !status.ok()) {
           return status;
         }
-        return submit_report(macos::xbox_gip_transport_input_report(state, report, series));
+        auto status = submit_report(macos::xbox_gip_transport_input_report(state, report, kind));
+        if (status.ok() && kind == GamepadProfileKind::xbox_elite_series_2 && state.battery) {
+          return submit_report(xbox_bluetooth::make_battery_report(*state.battery));
+        }
+        return status;
       }
 
       void set_output_callback(OutputCallback callback) override {
@@ -143,7 +147,7 @@ namespace lvh::detail {
             callback = state->callback;
           }
           if (callback) {
-            for (const auto &output : macos::xbox_transport_output_reports(profile, report)) {
+            for (const auto &output : reports::parse_output_reports(profile, report)) {
               callback(output);
             }
           }

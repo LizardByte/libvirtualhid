@@ -9,6 +9,7 @@ Describe "Get-ExpectedGamepadIdPattern" {
     @{ profile = "x360"; expected = "028e" }
     @{ profile = "xone"; expected = "02ea" }
     @{ profile = "xseries"; expected = "0b12" }
+    @{ profile = "xelite2"; expected = "0b00" }
     @{ profile = "ds4"; expected = "05c4" }
     @{ profile = "ds5"; expected = "0ce6" }
     @{ profile = "switch"; expected = "2009" }

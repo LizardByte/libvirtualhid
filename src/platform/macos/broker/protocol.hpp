@@ -7,8 +7,12 @@
  */
 #pragma once
 
+#include "platform/shared/xbox_bluetooth_transport.hpp"
+
 #include <array>
 #include <cstdint>
+#include <libvirtualhid/types.hpp>
+#include <utility>
 
 namespace lvh::detail::macos_broker {
 
@@ -17,6 +21,16 @@ namespace lvh::detail::macos_broker {
   inline constexpr std::size_t max_descriptor_size = 8192;
   inline constexpr std::size_t max_report_size = 1024;
   inline constexpr std::size_t max_text_size = 128;
+
+  /**
+   * @brief Whether the broker recognizes a serialized gamepad profile kind.
+   * @param kind Profile ID supplied by the client.
+   * @return True for supported built-in gamepads.
+   */
+  constexpr bool valid_gamepad_kind(std::uint32_t kind) {
+    return kind <= static_cast<std::uint32_t>(std::to_underlying(GamepadProfileKind::dualshock4)) ||
+           kind == static_cast<std::uint32_t>(std::to_underlying(GamepadProfileKind::xbox_elite_series_2));
+  }
 
   enum class MessageType : std::uint32_t {
     status = 1,
@@ -58,5 +72,26 @@ namespace lvh::detail::macos_broker {
     std::array<char, 256> message {};
     std::array<std::uint8_t, max_descriptor_size> data {};
   };
+
+  /**
+   * @brief Validate an input report against the selected broker profile.
+   *
+   * @param profile The accepted device-creation message.
+   * @param request The input report message to validate.
+   * @return Whether the report has an accepted type and size.
+   */
+  inline bool valid_submit_request(const Message &profile, const Message &request) {
+    if (request.type != MessageType::submit || request.size > max_report_size) {
+      return false;
+    }
+    if (request.size == profile.input_report_size) {
+      return true;
+    }
+    if (constexpr auto elite = GamepadProfileKind::xbox_elite_series_2; profile.kind == static_cast<std::uint32_t>(std::to_underlying(elite))) {
+      return (request.size == xbox_bluetooth::input_report_size(elite) && request.data[0] == xbox_bluetooth::xbox_bluetooth_input_report_id) ||
+             (request.size == xbox_bluetooth::battery_report_size && request.data[0] == xbox_bluetooth::xbox_bluetooth_battery_report_id);
+    }
+    return false;
+  }
 
 }  // namespace lvh::detail::macos_broker

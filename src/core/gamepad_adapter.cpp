@@ -50,6 +50,7 @@ namespace lvh {
           return true;
         case xbox_360:
         case xbox_one:
+        case xbox_elite_series_2:
         case dualshock4:
           return false;
       }
@@ -90,6 +91,7 @@ namespace lvh {
     support.supports_battery = profile.capabilities.supports_battery;
     support.supports_misc1_button = supports_common_misc1_button(profile.gamepad_kind);
     support.supports_touchpad_button = profile.capabilities.supports_touchpad;
+    support.supported_rear_paddle_count = profile.capabilities.supported_rear_paddle_count;
 
     return support;
   }

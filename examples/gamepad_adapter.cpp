@@ -30,6 +30,9 @@ namespace {
     if (name == "xseries") {
       return lvh::profiles::xbox_series();
     }
+    if (name == "xelite2") {
+      return lvh::profiles::xbox_elite_series_2();
+    }
     if (name == "ds4") {
       return lvh::profiles::dualshock4();
     }
@@ -51,6 +54,7 @@ namespace {
       case xbox_360:
       case xbox_one:
       case xbox_series:
+      case xbox_elite_series_2:
         return xbox;
       case dualshock4:
       case dualsense:
@@ -143,6 +147,9 @@ int main(int argc, char *argv[]) {
       adapter.set_left_trigger(sweep);
       adapter.set_right_trigger(1.0F - sweep);
       adapter.set_button(lvh::GamepadButton::a, step % 20 < 10);
+      if (profile->gamepad_kind == lvh::GamepadProfileKind::xbox_elite_series_2) {
+        adapter.set_button(lvh::GamepadButton::paddle1, step % 10 < 5);
+      }
       std::this_thread::sleep_for(200ms);
     }
   }

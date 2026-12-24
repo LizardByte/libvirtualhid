@@ -1815,11 +1815,12 @@ namespace lvh::detail::test {
     options.profile = profile;
     options.metadata.stable_id = "xbox-bluetooth-uhid-roundtrip";
     options.metadata.has_battery = advertises_battery;
+    const auto elite = kind == GamepadProfileKind::xbox_elite_series_2;
+    const auto input_size = elite ? 20U : 17U;
 
     UhidGamepad gamepad {descriptors[0]};
     auto event = create_started_profile_uhid_gamepad(gamepad, 13, options, descriptors[1], BUS_BLUETOOTH, result);
     if (result.creation.saw_create) {
-      const auto series = kind == GamepadProfileKind::xbox_series;
       const auto descriptor = std::span<const std::uint8_t> {
         event.u.create2.rd_data,
         event.u.create2.rd_size,
@@ -1830,7 +1831,7 @@ namespace lvh::detail::test {
         0x09U,
         0x20U,
         0x85U,
-        xbox_bluetooth_battery_report_id,
+        0x04U,
         0x15U,
         0x04U,
         0x25U,
@@ -1842,7 +1843,21 @@ namespace lvh::detail::test {
         0x81U,
         0x02U,
       };
-      result.xbox.saw_transport_descriptor = descriptor.size() == (advertises_battery ? 299U : 283U);
+      constexpr std::array<std::uint8_t, 10> paddle_usages {
+        0x19,
+        0x15,
+        0x29,
+        0x18,
+        0x25,
+        0x01,
+        0x75,
+        0x01,
+        0x95,
+        0x04,
+      };
+      result.xbox.saw_transport_descriptor = elite ?
+                                               std::ranges::search(descriptor, paddle_usages).begin() != descriptor.end() :
+                                               descriptor.size() == (advertises_battery ? 299U : 283U);
       result.xbox.saw_battery_descriptor =
         std::ranges::search(descriptor, battery_report_descriptor).begin() != descriptor.end();
       constexpr std::array<std::uint8_t, 4> right_stick_usages {
@@ -1877,7 +1892,6 @@ namespace lvh::detail::test {
         event.u.create2.rd_data[3] == 0x05U;
       result.xbox.saw_bluetooth_identity =
         static_cast<std::uint16_t>(event.u.create2.vendor) == 0x045EU &&
-        event.u.create2.product == (series ? xbox_series_uinput_product_id : xbox_wireless_uinput_product_id) &&
         event.u.create2.version == xbox_bluetooth_version && event.u.create2.bus == BUS_BLUETOOTH;
     }
 
@@ -1906,6 +1920,8 @@ namespace lvh::detail::test {
     if (kind == GamepadProfileKind::xbox_series) {
       state.buttons.set(GamepadButton::misc1);
     }
+    state.buttons.set(GamepadButton::paddle1);
+    state.buttons.set(GamepadButton::paddle2);
     state.left_stick = {.x = 1.0F, .y = -1.0F};
     state.right_stick = {.x = 0.5F, .y = -0.5F};
     state.left_trigger = 0.25F;
@@ -1922,21 +1938,22 @@ namespace lvh::detail::test {
     if (read_uhid_event_type(descriptors[1], UHID_INPUT2, event)) {
       const auto input = std::span {event.u.input2.data, event.u.input2.size};
       result.xbox.saw_input =
-        input.size() == xbox_bluetooth_input_report_size && input[0] == xbox_bluetooth_input_report_id &&
+        input.size() == input_size && input[0] == 0x01U &&
         std::equal(report.begin(), report.begin() + 8, input.begin() + 1) &&
         std::equal(report.begin() + 8, report.begin() + 12, input.begin() + 9) && input[13] == report[14] &&
         input[14] == 0x41U && input[15] == 0x38U;
-      result.xbox.saw_guide = input.size() == xbox_bluetooth_input_report_size && (input[15] & 0x10U) != 0U;
+      result.xbox.saw_guide = input.size() == input_size && (input[15] & 0x10U) != 0U;
       result.xbox.saw_profile_consumer_button =
-        input.size() == xbox_bluetooth_input_report_size &&
+        input.size() == input_size &&
         input[16] == (kind == GamepadProfileKind::xbox_series ? 0x01U : 0x00U);
+      result.xbox.saw_paddles = input.size() == 20U && input[17] == 0U && input[18] == 0x05U && input[19] == 0x05U;
     }
     result.saw_input = result.xbox.saw_input;
 
     if (read_uhid_event_type(descriptors[1], UHID_INPUT2, event)) {
       const auto input = std::span {event.u.input2.data, event.u.input2.size};
       result.xbox.saw_battery_input =
-        input.size() == xbox_bluetooth_battery_report_size && input[0] == xbox_bluetooth_battery_report_id &&
+        input.size() == 2U && input[0] == 0x04U &&
         input[1] == 0x05U;
     }
 

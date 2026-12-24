@@ -335,6 +335,42 @@ TEST(WindowsProtocolTest, PacksGenericUnknownBusGamepadCreateRequestWithoutOptio
   EXPECT_EQ(request.report_sizes.stable_id_size, 0U);
 }
 
+/**
+ * @brief Elite keeps its wired identity and separate GIP commands on the raw VHF path.
+ */
+TEST(WindowsProtocolTest, KeepsEliteSeries2IdentityAndPaddlesOnRawHidTransport) {
+  const auto profile = lvh::detail::windows::effective_vhf_gamepad_profile(lvh::profiles::xbox_elite_series_2());
+  const auto request = lvh::detail::windows::make_create_device_request(1, profile, "elite");
+  EXPECT_TRUE(profile.capabilities.supports_rgb_led);
+  EXPECT_EQ(request.gamepad_kind, LVH_WINDOWS_GAMEPAD_GENERIC);
+  EXPECT_EQ(request.hardware_ids.vendor_id, 0x045EU);
+  EXPECT_EQ(request.hardware_ids.product_id, 0x0B00U);
+  EXPECT_EQ(request.hardware_ids.report_id, 0U);
+  EXPECT_EQ(request.report_sizes.input_report_size, 51U);
+  EXPECT_EQ(request.report_sizes.output_report_size, 13U);
+  const auto descriptor = std::span {request.report_descriptor}.first(request.report_sizes.report_descriptor_size);
+  constexpr std::array<std::uint8_t, 6> paddles {0x05, 0x09, 0x19, 0x0D, 0x29, 0x10};
+  EXPECT_FALSE(std::ranges::search(descriptor, paddles).empty());
+}
+
+/**
+ * @brief A firmware query selects the correct wired paddle offsets, independent of feedback.
+ */
+TEST(WindowsProtocolTest, EliteFirmwareReplyPreservesSlotAndSequence) {
+  using namespace lvh::detail::windows;
+  auto query = byte_report({0x0C, 0x20, 17, 5, 1, 2, 0, 0, 0});
+  const auto reply = elite_firmware_reply(query);
+  ASSERT_EQ(reply.size(), 51U);
+  EXPECT_EQ(reply[2], 17U);
+  EXPECT_EQ(reply[5], 2U);
+  EXPECT_EQ(reply[10], 5U);
+  EXPECT_EQ(reply[12], 19U);
+  EXPECT_TRUE(elite_firmware_reply(std::span {query}.first(8)).empty());
+  query[1] = 0;
+  EXPECT_TRUE(elite_firmware_reply(query).empty());
+  EXPECT_TRUE(elite_firmware_reply(elite_guide_report(1, true)).empty());
+}
+
 TEST(WindowsProtocolTest, PresentsXboxSeriesNativeWindowsIdentityAndReportShape) {
   lvh::CreateGamepadOptions options;
   options.profile = lvh::profiles::xbox_series();
