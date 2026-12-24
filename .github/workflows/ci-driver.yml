@@ -60,6 +60,25 @@ jobs:
           msystem: ucrt64
           install: mingw-w64-ucrt-x86_64-binutils
 
+      # Windows Server 2025 includes the WDK Visual Studio extension only.
+      # Install Microsoft's matching 10.0.28000.3231 SDK and standalone WDK.
+      - name: Install Windows SDK and WDK
+        shell: pwsh
+        run: |
+          $installers = @{
+            'winsdksetup.exe' = 'https://go.microsoft.com/fwlink/p/?linkid=2382519'
+            'wdksetup.exe' = 'https://go.microsoft.com/fwlink/p/?LinkId=2388152'
+          }
+          foreach ($name in @('winsdksetup.exe', 'wdksetup.exe')) {
+            $installer = Join-Path $env:RUNNER_TEMP $name
+            Invoke-WebRequest -Uri $installers[$name] -OutFile $installer
+            $process = Start-Process -FilePath $installer `
+              -ArgumentList '/quiet', '/norestart', '/features', '+' -Wait -PassThru
+            if ($process.ExitCode -notin @(0, 3010)) {
+              throw "$name failed with exit code $($process.ExitCode)."
+            }
+          }
+
       - name: Configure Windows driver package
         shell: pwsh
         env:
@@ -75,9 +94,9 @@ jobs:
             -DLIBVIRTUALHID_BUILD_WINDOWS_DRIVER=ON `
             -DLIBVIRTUALHID_ENABLE_PACKAGING=ON `
             "-DLIBVIRTUALHID_DRIVER_TEST_CERTIFICATE=$certificatePath" `
-            -A x64 `
+            -A "x64,version=10.0.28000.0" `
             -B cmake-build-driver `
-            -G "Visual Studio 17 2022" `
+            -G "Visual Studio 18 2026" `
             -S .
 
       - name: Build Windows driver package
