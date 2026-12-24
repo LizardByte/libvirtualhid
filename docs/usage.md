@@ -56,9 +56,16 @@ optional inputs or feedback. The
 updates, metadata, output callbacks, and lifecycle handling.
 
 Built-in profiles cover Generic HID, Xbox 360, Xbox One, Xbox Series,
-DualShock 4, DualSense, and Switch Pro. PlayStation profiles offer explicit USB
+DualShock 4, DualSense, Switch Pro, and Steam Controller (2nd generation).
+Use `profiles::steam_triton()` for the Steam profile or `steam_triton` in the
+gamepad adapter example. PlayStation profiles offer explicit USB
 and Bluetooth variants. Device names can be customized through
 `DeviceProfile::name`.
+
+The Steam profile exposes two independent touchpads and targeted haptic
+effects through `GamepadOutput::haptic_effect`. Preserve the touchpad index
+when updating contacts. `clear_touchpad_contact()` releases a contact without
+resetting its position.
 
 The API also exposes `Keyboard`, `Mouse`, `Touchscreen`, `Trackpad`, and
 `PenTablet` where supported. `DeviceNode` provides paths for diagnostics or
