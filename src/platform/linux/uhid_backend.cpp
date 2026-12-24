@@ -3298,11 +3298,12 @@ namespace lvh::detail {
           transport_profile.report_descriptor.size()
         );
         profile_ = options.profile;
-        supports_battery_ = options.metadata.has_battery;
         {
           std::lock_guard lock {state_mutex_};
           last_state_ = {};
-          last_xbox_battery_report_.reset();
+          xbox_battery_ = {
+            .enabled = options.metadata.has_battery && is_xbox_uhid_profile(profile_.gamepad_kind),
+          };
         }
 
         {
@@ -3355,13 +3356,13 @@ namespace lvh::detail {
                                         ) :
                                         report;
         auto status = write_input_report(transport_report);
-        if (status.ok() && supports_battery_ && state.battery && is_xbox_uhid_profile(profile_.gamepad_kind)) {
+        if (status.ok() && xbox_battery_.enabled && state.battery) {
           // Repeating the same HID value can trigger periodic Linux power_supply notifications.
           const auto battery = make_xbox_bluetooth_battery_report(*state.battery);
-          if (battery != last_xbox_battery_report_) {
+          if (battery != xbox_battery_.last_report) {
             status = write_input_report(battery);
             if (status.ok()) {
-              last_xbox_battery_report_ = battery;
+              xbox_battery_.last_report = battery;
             }
           }
         }
@@ -3717,6 +3718,14 @@ namespace lvh::detail {
         static_cast<void>(write_event(event));
       }
 
+      /**
+       * @brief Battery reporting state for the current Xbox UHID device.
+       */
+      struct XboxBatteryState {
+        bool enabled = false;  ///< Whether the device advertises the Xbox battery report.
+        std::optional<std::array<std::uint8_t, xbox_bluetooth_battery_report_size>> last_report = std::nullopt;  ///< Last report written successfully to UHID.
+      };
+
       int fd_ = -1;
       DeviceProfile profile_;
       std::string device_name_;
@@ -3724,8 +3733,7 @@ namespace lvh::detail {
       std::string unique_id_;
       std::array<std::uint8_t, 6> playstation_mac_address_ {};
       GamepadState last_state_;
-      std::optional<std::array<std::uint8_t, xbox_bluetooth_battery_report_size>> last_xbox_battery_report_;  ///< Last Xbox battery report written to UHID.
-      bool supports_battery_ = false;
+      XboxBatteryState xbox_battery_;
       std::atomic_bool open_ = true;
       std::atomic_bool running_ = false;
       std::jthread reader_;
