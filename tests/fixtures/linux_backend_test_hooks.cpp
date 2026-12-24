@@ -1941,10 +1941,15 @@ namespace lvh::detail::test {
     }
 
     if (result.submit_status.ok() && advertises_battery && state.battery) {
-      // The initial 50% and 55% both encode as level 1. At 56% the level changes to 2.
-      for (const auto percentage : std::array<std::uint8_t, 4> {50, 55, 56, 56}) {
+      // After a missing reading, 55% still encodes the initial 50% level. Only 56% changes it.
+      const auto initial_battery = *state.battery;
+      for (const auto percentage : std::array<std::optional<std::uint8_t>, 4> {std::nullopt, 55, 56, 56}) {
         state.buttons.set(GamepadButton::a, !state.buttons.test(GamepadButton::a));
-        state.battery->percentage = percentage;
+        state.battery.reset();
+        if (percentage) {
+          state.battery = initial_battery;
+          state.battery->percentage = *percentage;
+        }
         result.submit_status = gamepad.submit(state, reports::pack_input_report(profile, state));
         if (!result.submit_status.ok()) {
           break;

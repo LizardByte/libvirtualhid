@@ -3302,6 +3302,7 @@ namespace lvh::detail {
         {
           std::lock_guard lock {state_mutex_};
           last_state_ = {};
+          last_xbox_battery_report_.reset();
         }
 
         {
@@ -3335,6 +3336,8 @@ namespace lvh::detail {
       /**
        * @brief Send every control update and only the first or changed Xbox battery report.
        *
+       * A control update without a battery reading preserves the last level written to UHID.
+       *
        * @param state Current gamepad state, including optional battery information.
        * @param report Packed input for the selected profile.
        * @return Write status. Failed submissions leave the previous state intact for retry.
@@ -3355,8 +3358,11 @@ namespace lvh::detail {
         if (status.ok() && supports_battery_ && state.battery && is_xbox_uhid_profile(profile_.gamepad_kind)) {
           // Repeating the same HID value can trigger periodic Linux power_supply notifications.
           const auto battery = make_xbox_bluetooth_battery_report(*state.battery);
-          if (!last_state_.battery || battery != make_xbox_bluetooth_battery_report(*last_state_.battery)) {
+          if (battery != last_xbox_battery_report_) {
             status = write_input_report(battery);
+            if (status.ok()) {
+              last_xbox_battery_report_ = battery;
+            }
           }
         }
         if (status.ok()) {
@@ -3718,6 +3724,7 @@ namespace lvh::detail {
       std::string unique_id_;
       std::array<std::uint8_t, 6> playstation_mac_address_ {};
       GamepadState last_state_;
+      std::optional<std::array<std::uint8_t, xbox_bluetooth_battery_report_size>> last_xbox_battery_report_;  ///< Last Xbox battery report written to UHID.
       bool supports_battery_ = false;
       std::atomic_bool open_ = true;
       std::atomic_bool running_ = false;
