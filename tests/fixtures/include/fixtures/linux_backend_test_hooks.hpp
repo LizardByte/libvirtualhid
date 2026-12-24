@@ -237,6 +237,11 @@ namespace lvh::detail::test {
     bool saw_battery_input = false;
 
     /**
+     * @brief Ordered UHID input reports after changing buttons and battery levels.
+     */
+    std::vector<std::vector<std::uint8_t>> follow_up_reports;
+
+    /**
      * @brief Whether the Guide button was carried in the native button bitmap.
      */
     bool saw_guide = false;
