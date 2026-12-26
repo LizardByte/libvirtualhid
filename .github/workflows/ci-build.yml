@@ -18,6 +18,7 @@ env:
   CMAKE_BUILD_CONFIG: Debug
   COMMIT: ${{ inputs.release_commit }}
   FREEBSD_CLANG_VERSION: 19
+  # renovate: freebsd-version
   FREEBSD_VERSION: '15.1'
   # renovate: python-version
   PYTHON_VERSION: '3.14'
