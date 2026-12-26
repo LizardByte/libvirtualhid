@@ -12,14 +12,10 @@ concurrency:
   group: "${{ github.workflow }}-${{ github.ref }}"
   cancel-in-progress: true
 
-env:
-  PYTHON_VERSION: '3.14'
-
 jobs:
   setup_release:
     name: Setup Release
     outputs:
-      python_version: ${{ steps.ci_versions.outputs.python_version }}
       publish_release: ${{ steps.setup_release.outputs.publish_release }}
       release_body: ${{ steps.setup_release.outputs.release_body }}
       release_commit: ${{ steps.setup_release.outputs.release_commit }}
@@ -32,10 +28,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-
-      - name: Export CI versions
-        id: ci_versions
-        run: echo "python_version=${PYTHON_VERSION}" >> "${GITHUB_OUTPUT}"
 
       - name: Setup Release
         id: setup_release
@@ -92,7 +84,6 @@ jobs:
       contents: read
     uses: ./.github/workflows/ci-build.yml
     with:
-      python_version: ${{ needs.setup_release.outputs.python_version }}
       release_commit: ${{ needs.setup_release.outputs.release_commit }}
       release_version: ${{ needs.setup_release.outputs.release_version }}
 
