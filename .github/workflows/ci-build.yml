@@ -19,7 +19,7 @@ env:
   COMMIT: ${{ inputs.release_commit }}
   FREEBSD_CLANG_VERSION: 19
   # renovate: freebsd-version
-  FREEBSD_VERSION: '15.1'
+  FREEBSD_VERSION: '15.2'
   # renovate: python-version
   PYTHON_VERSION: '3.15'
 
