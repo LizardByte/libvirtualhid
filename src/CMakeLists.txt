@@ -107,9 +107,14 @@ function(libvirtualhid_add_library target_name)
         target_sources(${target_name}
           PRIVATE
           "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/platform/macos/macos_broker_client.cpp"
-          "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/platform/macos/macos_backend.cpp")
+          "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/platform/macos/macos_backend.cpp"
+          "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/platform/macos/macos_media_key.mm")
+        set_source_files_properties(
+          "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/platform/macos/macos_media_key.mm"
+          PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
         target_link_libraries(${target_name}
           PRIVATE
+          "-framework AppKit"
           "-framework ApplicationServices"
           "-framework Carbon"
           "-framework CoreFoundation"

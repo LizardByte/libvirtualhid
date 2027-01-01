@@ -145,6 +145,31 @@ namespace lvh::detail::test {
   std::optional<std::uint16_t> macos_backend_key_code(KeyboardKeyCode key_code);
 
   /**
+   * @brief Translate a portable media or volume key code to a macOS auxiliary key type.
+   *
+   * @param key_code Portable key code.
+   * @return NX_KEYTYPE_* value when the key is a media key.
+   */
+  std::optional<int> macos_backend_media_key_type(KeyboardKeyCode key_code);
+
+  /**
+   * @brief Build the macOS media key event and report its CoreGraphics event type.
+   *
+   * @param key_type NX_KEYTYPE_* value.
+   * @param pressed Whether the key is pressed.
+   * @return CoreGraphics event type, or no value when the event could not be created.
+   */
+  std::optional<std::uint32_t> macos_backend_media_key_event_type(int key_type, bool pressed);
+
+  /**
+   * @brief Submit keyboard events with posting intercepted.
+   *
+   * @param events Keyboard events to submit.
+   * @return Submission statuses and the events captured before posting.
+   */
+  MacosMouseEventsResult macos_backend_keyboard_events(const std::vector<KeyboardEvent> &events);
+
+  /**
    * @brief Check whether a portable key code maps to a macOS modifier key.
    *
    * @param key_code Portable key code.

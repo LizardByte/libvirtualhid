@@ -16,6 +16,10 @@
 
 // platform includes
 #include <Carbon/Carbon.h>
+#include <IOKit/hidsystem/ev_keymap.h>
+
+// local includes
+#include "platform/macos/macos_media_key.hpp"
 
 /**
  * @brief Test fixture for macOS backend internals.
@@ -55,6 +59,49 @@ TEST_F(MacosBackendTest, TranslatesKeyboardKeys) {
   EXPECT_EQ(lvh::detail::test::macos_backend_key_code(0xDE), kVK_ANSI_Quote);
   EXPECT_FALSE(lvh::detail::test::macos_backend_key_code(0x13).has_value());
   EXPECT_FALSE(lvh::detail::test::macos_backend_key_code(0xFFFF).has_value());
+}
+
+TEST_F(MacosBackendTest, TranslatesMediaKeysToAuxiliaryKeyTypes) {
+  EXPECT_EQ(lvh::detail::test::macos_backend_media_key_type(0xAD), NX_KEYTYPE_MUTE);
+  EXPECT_EQ(lvh::detail::test::macos_backend_media_key_type(0xAE), NX_KEYTYPE_SOUND_DOWN);
+  EXPECT_EQ(lvh::detail::test::macos_backend_media_key_type(0xAF), NX_KEYTYPE_SOUND_UP);
+  EXPECT_EQ(lvh::detail::test::macos_backend_media_key_type(0xB0), NX_KEYTYPE_NEXT);
+  EXPECT_EQ(lvh::detail::test::macos_backend_media_key_type(0xB1), NX_KEYTYPE_PREVIOUS);
+  EXPECT_EQ(lvh::detail::test::macos_backend_media_key_type(0xB3), NX_KEYTYPE_PLAY);
+  EXPECT_FALSE(lvh::detail::test::macos_backend_media_key_type(0xB2).has_value());
+  EXPECT_FALSE(lvh::detail::test::macos_backend_media_key_type(0x41).has_value());
+}
+
+TEST_F(MacosBackendTest, BuildsSystemDefinedEventsForMediaKeys) {
+  constexpr std::uint32_t system_defined_event_type = 14;  // NX_SYSDEFINED
+  EXPECT_EQ(lvh::detail::test::macos_backend_media_key_event_type(NX_KEYTYPE_PLAY, true), system_defined_event_type);
+  EXPECT_EQ(lvh::detail::test::macos_backend_media_key_event_type(NX_KEYTYPE_PLAY, false), system_defined_event_type);
+}
+
+TEST_F(MacosBackendTest, PacksMediaKeyTypeAndStateIntoEventData) {
+  EXPECT_EQ(lvh::detail::macos_media_key::event_data(NX_KEYTYPE_PLAY, true), 0x100A00);
+  EXPECT_EQ(lvh::detail::macos_media_key::event_data(NX_KEYTYPE_PLAY, false), 0x100B00);
+  EXPECT_EQ(lvh::detail::macos_media_key::event_data(NX_KEYTYPE_SOUND_UP, true), 0x000A00);
+}
+
+TEST_F(MacosBackendTest, SubmitPostsSystemDefinedEventsForMediaKeys) {
+  constexpr std::uint32_t system_defined_event_type = 14;  // NX_SYSDEFINED
+  const auto result = lvh::detail::test::macos_backend_keyboard_events({
+    {.key_code = 0xB3, .pressed = true},
+    {.key_code = 0xB3, .pressed = false},
+    {.key_code = 0xAF, .pressed = true},
+    {.key_code = 0xB2, .pressed = true},
+  });
+
+  ASSERT_EQ(result.statuses.size(), 4U);
+  for (const auto &status : result.statuses) {
+    EXPECT_TRUE(status.ok()) << status.message();
+  }
+  ASSERT_EQ(result.events.size(), 3U);  // VK_MEDIA_STOP has no macOS key type and posts nothing
+  for (const auto &event : result.events) {
+    EXPECT_EQ(event.event_type, system_defined_event_type);
+    EXPECT_EQ(event.tap_location, static_cast<std::uint32_t>(kCGHIDEventTap));
+  }
 }
 
 TEST_F(MacosBackendTest, IdentifiesModifierKeys) {
