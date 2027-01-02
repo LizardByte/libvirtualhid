@@ -1019,6 +1019,35 @@ namespace lvh::reports {
 
   }  // namespace
 
+  std::optional<SwitchRumbleComponents> decode_switch_rumble_components(
+    const std::vector<std::uint8_t> &report
+  ) {
+    if (report.size() < switch_rumble_output_report_size ||
+        (report[0] != switch_rumble_and_subcommand_output_report_id && report[0] != switch_rumble_only_output_report_id)) {
+      return std::nullopt;
+    }
+
+    const auto left = decode_switch_rumble_frame(report, 2U);
+    const auto right = decode_switch_rumble_frame(report, 6U);
+    if (!left.has_value() || !right.has_value()) {
+      return std::nullopt;
+    }
+
+    return SwitchRumbleComponents {
+      .left_low = left->low_frequency,
+      .left_high = left->high_frequency,
+      .right_low = right->low_frequency,
+      .right_high = right->high_frequency,
+    };
+  }
+
+  SwitchRumbleLegacyMotors legacy_convert(const SwitchRumbleComponents &components) {
+    return SwitchRumbleLegacyMotors {
+      .left = std::max(components.left_low, components.left_high),
+      .right = std::max(components.right_low, components.right_high),
+    };
+  }
+
   float clamp_axis(float value) {
     if (std::isnan(value)) {
       return 0.0F;
