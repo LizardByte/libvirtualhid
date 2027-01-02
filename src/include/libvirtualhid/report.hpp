@@ -6,6 +6,7 @@
 
 // standard includes
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 // local includes
@@ -87,5 +88,49 @@ namespace lvh::reports {
    * @return Parsed gamepad outputs. Unrecognized reports are returned as one raw-report event.
    */
   std::vector<GamepadOutput> parse_output_reports(const DeviceProfile &profile, const std::vector<std::uint8_t> &report);
+
+  /**
+   * @brief Per-actuator rumble frequency components for a Switch Pro
+   *        (UHID 0x10) rumble report.
+   */
+  struct SwitchRumbleComponents {
+    std::uint16_t left_low;
+    std::uint16_t left_high;
+    std::uint16_t right_low;
+    std::uint16_t right_high;
+  };
+
+  /**
+   * @brief Decode a Switch Pro (UHID 0x10) rumble report into per-side
+   *        low/high frequency components.
+   *
+   * @param report Raw rumble report bytes (report id 0x01 or 0x10).
+   * @return Per-side components, or `std::nullopt` if the report is
+   *         malformed or either actuator frame fails to decode.
+   */
+  std::optional<SwitchRumbleComponents> decode_switch_rumble_components(const std::vector<std::uint8_t> &report);
+
+  /**
+   * @brief Legacy 2-motor representation derived from per-side rumble
+   *        frequency components.
+   *
+   * Each motor takes the stronger of that side's two frequency
+   * components. This conversion is opt-in and does not modify the
+   * existing `low_frequency_rumble` / `high_frequency_rumble` fields.
+   */
+  struct SwitchRumbleLegacyMotors {
+    std::uint16_t left;
+    std::uint16_t right;
+  };
+
+  /**
+   * @brief Convert per-side rumble frequency components to the legacy
+   *        2-motor representation (opt-in).
+   *
+   * @param components Per-side components.
+   * @return Legacy motors; left = max(left_low, left_high),
+   *         right = max(right_low, right_high).
+   */
+  SwitchRumbleLegacyMotors legacy_convert(const SwitchRumbleComponents &components);
 
 }  // namespace lvh::reports
