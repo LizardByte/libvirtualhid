@@ -71,7 +71,8 @@ if(WIN32 AND LIBVIRTUALHID_BUILD_WINDOWS_BROKER)
     set(LIBVIRTUALHID_USES_LIZARDBYTE_COMMON ON)
 endif()
 
-if(LIBVIRTUALHID_USES_LIZARDBYTE_COMMON OR BUILD_TESTS)
+if(LIBVIRTUALHID_USES_LIZARDBYTE_COMMON OR BUILD_TESTS OR
+   (LIBVIRTUALHID_IS_TOP_LEVEL AND (BUILD_EXAMPLES OR LIBVIRTUALHID_BUILD_TOOLS)))
     set(LIZARDBYTE_COMMON_BUILD_TEST_SUPPORT
         ${BUILD_TESTS}
         CACHE BOOL "Build lizardbyte-common GoogleTest support helpers" FORCE)
@@ -80,6 +81,10 @@ if(LIBVIRTUALHID_USES_LIZARDBYTE_COMMON OR BUILD_TESTS)
         CACHE BOOL "Install lizardbyte-common targets and package configuration" FORCE)
     if(NOT TARGET lizardbyte::common)
         add_subdirectory(third-party/lizardbyte-common)
+        if(MSVC AND LIBVIRTUALHID_BUILD_WINDOWS_DRIVER AND TARGET spdlog)
+            set_property(TARGET spdlog PROPERTY
+              MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        endif()
     endif()
     if(MSVC AND LIBVIRTUALHID_BUILD_WINDOWS_DRIVER)
         set_property(TARGET lizardbyte_common PROPERTY

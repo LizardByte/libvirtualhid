@@ -14,6 +14,7 @@
 #include <vector>
 
 // local includes
+#include "../../tools/runtime_logging.hpp"
 #include "fixtures/fixtures.hpp"
 #if defined(_WIN32)
   #include "platform/windows/shared/lvh_windows_protocol.h"
@@ -114,6 +115,46 @@ TEST(RuntimeTest, RoutesDiagnosticsToConsumerCallback) {
   EXPECT_TRUE(has_message(lvh::LogLevel::info, "created mouse 1"));
   EXPECT_TRUE(has_message(lvh::LogLevel::debug, "viewport=-1920,0 1920x1080"));
   EXPECT_TRUE(has_message(lvh::LogLevel::error, "mouse input failed: mouse is closed"));
+}
+
+TEST(RuntimeTest, HostLoggerRetainsItsDestinationAndFiltersMouseCoordinates) {
+  std::vector<std::string> records;
+  auto runtime = [&records]() {
+    lvh::RuntimeOptions options;
+    options.log_callback = lvh::tools::make_runtime_log_callback(lizardbyte::common::logging::callback_sink([&records](const std::string &text) {
+      records.push_back(text);
+    }));
+    return lvh::Runtime::create(options);
+  }();
+
+  auto mouse = runtime->create_mouse();
+  ASSERT_TRUE(mouse);
+  ASSERT_TRUE(mouse.mouse->move_relative(42, -9).ok());
+  ASSERT_TRUE(mouse.mouse->close().ok());
+  EXPECT_EQ(mouse.mouse->move_relative(1, 1).code(), lvh::ErrorCode::device_closed);
+
+  ASSERT_EQ(records.size(), 3U);
+  EXPECT_TRUE(records[0].contains("[INFO] [libvirtualhid] [thread="));
+  EXPECT_TRUE(records[0].ends_with("[external] initialized fake backend\n"));
+  EXPECT_TRUE(records[1].ends_with("[external] created mouse 1\n"));
+  EXPECT_TRUE(records[2].contains("[ERROR] [libvirtualhid]"));
+  EXPECT_TRUE(records[2].ends_with("[external] mouse input failed: mouse is closed\n"));
+}
+
+TEST(RuntimeTest, HostLoggerPreservesSeverityAndLiteralDiagnosticText) {
+  std::vector<std::string> records;
+  auto sink = lizardbyte::common::logging::callback_sink([&records](const std::string &text) {
+    records.push_back(text);
+  });
+  const auto callback = lvh::tools::make_runtime_log_callback(std::move(sink), spdlog::level::debug);
+  callback(lvh::LogLevel::debug, "mouse {x} 100%");
+  callback(lvh::LogLevel::warning, "device unavailable");
+
+  ASSERT_EQ(records.size(), 2U);
+  EXPECT_TRUE(records[0].contains("[DEBUG] [libvirtualhid]"));
+  EXPECT_TRUE(records[0].ends_with("[external] mouse {x} 100%\n"));
+  EXPECT_TRUE(records[1].contains("[WARN] [libvirtualhid]"));
+  EXPECT_TRUE(records[1].ends_with("[external] device unavailable\n"));
 }
 
 TEST(RuntimeTest, DisablesConsumerDiagnosticsAfterException) {

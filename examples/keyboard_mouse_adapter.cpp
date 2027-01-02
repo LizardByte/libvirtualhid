@@ -7,6 +7,8 @@
 #include <iostream>
 
 // local includes
+#include "../tools/runtime_logging.hpp"
+
 #include <libvirtualhid/libvirtualhid.hpp>
 
 /**
@@ -15,7 +17,9 @@
  * fails.
  */
 int main() {
-  auto runtime = lvh::Runtime::create();
+  lvh::RuntimeOptions options;
+  options.log_callback = lvh::tools::make_runtime_log_callback();
+  auto runtime = lvh::Runtime::create(options);
 
   auto keyboard = runtime->create_keyboard();
   if (!keyboard) {

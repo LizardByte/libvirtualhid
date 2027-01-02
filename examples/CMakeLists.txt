@@ -6,10 +6,12 @@ add_executable(keyboard_mouse_adapter
 
 target_link_libraries(gamepad_adapter
   PRIVATE
+  lizardbyte::common
   libvirtualhid::libvirtualhid)
 
 target_link_libraries(keyboard_mouse_adapter
   PRIVATE
+  lizardbyte::common
   libvirtualhid::libvirtualhid)
 
 if(MSVC AND LIBVIRTUALHID_BUILD_WINDOWS_DRIVER)

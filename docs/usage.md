@@ -83,6 +83,13 @@ and debug-level mouse coordinate diagnostics. It runs synchronously on the
 calling thread. If a consumer callback throws, libvirtualhid disables it for
 subsequent messages so it cannot interrupt input delivery.
 
+The bundled examples and Virtual HID Control use a host-side logger named
+`libvirtualhid`. The examples write diagnostics to standard error and keep
+device output on standard output. Virtual HID Control forwards formatted
+records to SDL. Both start at info level, so mouse coordinates stay out of
+the default logs. The library itself leaves logging disabled unless the host
+provides a callback.
+
 ## Keyboard layouts on X11
 
 When the host cannot create a `uinput` keyboard, the XTest fallback uses XKB
