@@ -65,6 +65,7 @@ endif()
 
 target_link_libraries(virtualhid_control
   PRIVATE
+  lizardbyte::common
   virtualhid_control_model
   virtualhid_imgui)
 

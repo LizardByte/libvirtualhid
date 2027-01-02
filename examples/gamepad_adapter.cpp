@@ -12,6 +12,8 @@
 #include <thread>
 
 // local includes
+#include "../tools/runtime_logging.hpp"
+
 #include <libvirtualhid/libvirtualhid.hpp>
 
 namespace {
@@ -99,6 +101,7 @@ int main(int argc, char *argv[]) {
 
   lvh::RuntimeOptions runtime_options;
   runtime_options.backend = lvh::BackendKind::platform_default;
+  runtime_options.log_callback = lvh::tools::make_runtime_log_callback();
   auto runtime = lvh::Runtime::create(runtime_options);
 
   lvh::CreateGamepadOptions options;

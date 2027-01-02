@@ -29,6 +29,7 @@
 #include <SDL3/SDL_main.h>
 
 // local includes
+#include "runtime_logging.hpp"
 #include "virtualhid_control_model.hpp"
 
 /**
@@ -967,6 +968,9 @@ namespace lvh::tools::virtualhid_control::ui {
     ControlApp() {
       lvh::RuntimeOptions options;
       options.backend = lvh::BackendKind::platform_default;
+      options.log_callback = make_runtime_log_callback(lizardbyte::common::logging::callback_sink([](const std::string &text) {
+        SDL_Log("%s", text.c_str());
+      }));
       runtime_ = lvh::Runtime::create(options);
     }
 
